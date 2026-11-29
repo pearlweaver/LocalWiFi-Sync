@@ -1,0 +1,174 @@
+# LocalWiFi-Sync
+
+A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared folder, with version-based conflict handling and a web app for managing networks, members, and conflicts.
+
+## Status
+
+- Backend (FastAPI, PostgreSQL): in progress
+- Sync nodes (discovery, manifests, transfer): in progress
+- Web frontend (Vue 3): planned
+- HTTPS and containerized deployment: planned
+
+Only the features listed as working are built. The rest describe the design.
+
+## Network scope
+
+Nodes communicate over IP on one shared Wi-Fi network or phone hotspot. The network does not need internet access, and Bluetooth is not used.
+
+Only computers on the same network can reach each other. The server binds to `0.0.0.0` so other computers on the LAN can connect. Traffic does not cross the internet.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Sync node (laptop A)"] <-->|"TCP 9000"| B["Sync node (laptop B)"]
+    A -->|"HTTP, node key"| API
+    B -->|"HTTP, node key"| API
+    API["FastAPI backend 0.0.0.0:8000"] --> DB[("PostgreSQL 127.0.0.1:5432")]
+```
+
+## How sync works
+
+- Nodes find each other with a UDP broadcast on a fixed port, then open a TCP connection on port 9000.
+- Nodes exchange a manifest of each file's path, size, modification time, and SHA-256 hash. Each node then requests the files it lacks or has out of date.
+- A change reaches nodes that cannot see the editor directly, because peers relay it.
+- Each change carries a unique ID. Each node records the IDs it has already handled, so changes do not loop.
+- Received files are written to a temporary name and renamed only after the hash matches.
+
+## Conflict handling
+
+Each file record stores a version number, its hash, and the base version the edit started from. A conflict happens when an incoming edit's base version does not match the local version, which means two people edited the same version at the same time.
+
+Every node picks the same main file without coordinating. The edit with the higher version number wins, and ties are broken by node ID. Timestamps are not used, because clocks on different machines drift.
+
+The losing copy is saved beside the main file as `notes.txt.conflict-<node-id>-<short-hash>`. The name comes from the edit's data, so every node produces the same name. Before creating a conflict copy, a node checks for an existing file with the same hash, which prevents duplicates.
+
+Conflicts are recorded in PostgreSQL. An admin of the network can resolve them from the web app. The admin's resolution is sent as a new ordinary edit, so every node receives it, including nodes that were offline during the resolution.
+
+A three-way merge for text files is a planned extension. Binary files always use keep-both.
+
+## Accounts, networks, and roles
+
+Users register, log in, log out, and change their password through the API. Passwords are hashed with bcrypt. The JWT is sent in an httponly cookie, signed with HS256, and expires after 15 to 30 minutes.
+
+A user who creates a network becomes its admin. Admins invite others with a random token. The server stores only the SHA-256 hash of the token, the token expires after 24 hours, and it works once.
+
+Roles are stored on the membership, not on the user. One person can be an admin of one network and a regular member of another. For each network route, the backend looks up the caller's membership on every request, so removing a member takes effect immediately.
+
+| Situation | Response |
+|---|---|
+| No valid token | 401 |
+| Valid token, no membership in the network | 403 |
+| Member with role `user` calls an admin route | 403 |
+| Member with role `admin` | Allowed |
+
+Sensitive profile fields such as phone numbers are encrypted at rest with Fernet.
+
+## Tech stack
+
+- Sync nodes: Python `socket` module (standard library)
+- Backend: FastAPI on Python 3.12, with PyJWT, bcrypt, cryptography (Fernet), and python-dotenv
+- Database: PostgreSQL 16, with SQLAlchemy ORM and psycopg2-binary
+- Frontend: Vue 3 and Vite, with vue-router and fetch
+
+## Requirements
+
+- Python 3.12
+- PostgreSQL 16
+- Two or more computers on the same Wi-Fi network or hotspot to test sync
+
+## Setup
+
+1. Clone the repository and create a virtual environment:
+
+   ```bash
+   git clone git@github.com:pearlweaver/LocalWiFi-Sync.git
+   cd LocalWiFi-Sync
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   pip install -r backend/requirements.txt
+   ```
+
+2. Create the database:
+
+   ```sql
+   CREATE USER localwifi WITH PASSWORD 'choose-a-password';
+   CREATE DATABASE localwifi_sync OWNER localwifi;
+   ```
+
+3. Copy the example environment file and fill in real values:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+4. Start the backend so it is reachable on the LAN:
+
+   ```bash
+   uvicorn backend.main:app --host 0.0.0.0 --port 8000
+   ```
+
+5. Check the health endpoint at `http://127.0.0.1:8000/api/v1/health`.
+
+## Configuration
+
+`.env` is listed in `.gitignore` and must never be committed. `.env.example` lists every variable with a placeholder value:
+
+```
+DATABASE_URL=postgresql+psycopg2://localwifi:choose-a-password@127.0.0.1:5432/localwifi_sync
+JWT_SECRET=replace-with-a-long-random-string
+FERNET_KEY=replace-with-a-fernet-key
+COOKIE_SECURE=false
+SERVER_IP=replace-with-this-machines-LAN-IP
+NODE_KEY=replace-with-a-random-node-key
+```
+
+`COOKIE_SECURE` stays `false` until HTTPS is enabled, because browsers drop Secure cookies over plain HTTP. `SERVER_IP` supplies the IP address for the health endpoint, since `gethostbyname()` returns `127.0.1.1` on Ubuntu.
+
+## Testing the connection
+
+To confirm two machines can talk, run a sync node on each one and bind the listener to `0.0.0.0`. Connect from the second machine to the first machine's LAN IP on port 9000. If the connection is refused, check that the port is allowed in the firewall, for example Windows Defender Firewall.
+
+For local testing, bind to `127.0.0.1` and connect from the same machine. The server then sees the client as `127.0.0.1`.
+
+## API
+
+Routes are under `/api/v1/`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Hostname, IP, and database status |
+| GET | `/whoami` | Client IP, server IP, and whether the client is local or remote |
+| POST | `/auth/register` | Create an account |
+| POST | `/auth/login` | Log in and set the JWT cookie |
+| POST | `/auth/logout` | Clear the JWT cookie |
+| GET | `/auth/me` | Current user and role |
+| POST | `/networks` | Create a network; the caller becomes admin |
+| POST | `/networks/join` | Join with an invite token |
+| GET | `/networks/{network_id}/admin/conflicts` | List open conflicts (admin only) |
+| POST | `/networks/{network_id}/admin/conflicts/{id}/resolve` | Resolve a conflict with `main` or `other` (admin only) |
+
+Status codes: 200, 201, 400, 401, 403, 404, and 500. Input validation errors return 400.
+
+## Project structure
+
+```
+LocalWiFi-Sync/
+  backend/      FastAPI app, models, routes, and security code
+  sync/         Sync node: discovery, manifests, transfer, conflict logic
+  frontend/     Vue 3 web app
+  docs/         Notes and test results
+  .env.example  Template for configuration
+  .gitignore    Includes .env
+```
+
+## Limitations and future work
+
+- Bluetooth is not supported.
+- Three-way merge for text files is not built. All conflicts currently use keep-both.
+- Delta transfer and encryption of file contents are not built.
+- Access from outside the local network is not supported. It would need a public IP, port forwarding, and additional security.
+
+## License
+
+MIT License. See [LICENSE](LICENSE) for details.
