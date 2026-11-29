@@ -32,6 +32,12 @@ frontend/dist/
 
 # Logs
 *.log
+docs/superpowers/
+
+# My local phases, no need to commit
+docs/PHASE1.md 
+docs/PHASE2.md
+docs/PHASE3.md
 
 # OS and editor files
 .DS_Store

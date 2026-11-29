@@ -133,7 +133,7 @@ For local testing, bind to `127.0.0.1` and connect from the same machine. The se
 
 ## API
 
-Routes are under `/api/v1/`.
+The full API contract, including request and response fields, error format, and status codes for each route, is in [docs/api.md](docs/API.md). Routes are under `/api/v1/`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -142,7 +142,8 @@ Routes are under `/api/v1/`.
 | POST | `/auth/register` | Create an account |
 | POST | `/auth/login` | Log in and set the JWT cookie |
 | POST | `/auth/logout` | Clear the JWT cookie |
-| GET | `/auth/me` | Current user and role |
+| GET | `/auth/me` | Current user |
+| POST | `/auth/change-password` | Change the password |
 | POST | `/networks` | Create a network; the caller becomes admin |
 | POST | `/networks/join` | Join with an invite token |
 | GET | `/networks/{network_id}/admin/conflicts` | List open conflicts (admin only) |
@@ -157,7 +158,7 @@ LocalWiFi-Sync/
   backend/      FastAPI app, models, routes, and security code
   sync/         Sync node: discovery, manifests, transfer, conflict logic
   frontend/     Vue 3 web app
-  docs/         Notes and test results
+  docs/         API contract, design notes, and test results
   .env.example  Template for configuration
   .gitignore    Includes .env
 ```
