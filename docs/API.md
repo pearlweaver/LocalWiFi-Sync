@@ -1,0 +1,285 @@
+# API contract
+
+Base path: `/api/v1`. All bodies are JSON unless noted. Times are ISO 8601 in UTC.
+
+This document is the contract. Update it in the same commit as any change to a route.
+
+## Conventions
+
+### Success responses
+
+Successful responses return the resource or result directly, with no wrapper object.
+
+### Error responses
+
+Every error uses this shape:
+
+```json
+{
+  "error": "validation_error",
+  "message": "email must be a valid address"
+}
+```
+
+`error` is a stable machine-readable code. `message` is a short human-readable sentence. Validation errors return `400` (not FastAPI's default `422`) and include a `fields` object that maps each field name to its problem:
+
+```json
+{
+  "error": "validation_error",
+  "message": "request body is invalid",
+  "fields": {"email": "not a valid address"}
+}
+```
+
+### Status codes
+
+| Code | Meaning |
+|---|---|
+| 200 | Success |
+| 201 | Resource created |
+| 400 | Invalid input |
+| 401 | No valid token, or token expired |
+| 403 | Authenticated, but not a member of the network or not the required role |
+| 404 | Resource not found |
+| 500 | Unexpected server error |
+
+### Authentication
+
+Login sets an httponly cookie named `token` containing a JWT (HS256, 15 to 30 minute expiry). The cookie is set with `samesite=strict` and `secure` taken from `COOKIE_SECURE`. Protected routes read the cookie and return `401` if it is missing, invalid, or expired.
+
+Network routes also check the caller's membership in the requested network on every request. Membership with role `user` cannot call admin routes.
+
+## Health and identity
+
+### GET /health
+
+Returns the server's identity and database status. No authentication.
+
+Response `200`:
+
+```json
+{
+  "hostname": "alice-laptop",
+  "ip": "192.168.1.20",
+  "database": true
+}
+```
+
+`ip` comes from the `SERVER_IP` variable. `database` is `false` if the database cannot be reached.
+
+### GET /whoami
+
+Returns where the request came from. No authentication.
+
+Response `200`:
+
+```json
+{
+  "client_ip": "127.0.0.1",
+  "server_ip": "192.168.1.20",
+  "origin": "local"
+}
+```
+
+`client_ip` is `request.client.host`. `origin` is `local` when the client IP is `127.0.0.1` or equal to `server_ip`, and `remote` otherwise.
+
+## Accounts
+
+### POST /auth/register
+
+Creates an account. No authentication.
+
+Request:
+
+```json
+{
+  "email": "alice@example.com",
+  "password": "at-least-12-chars",
+  "phone": "+15551234567"
+}
+```
+
+Rules: `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
+
+Response `201`:
+
+```json
+{
+  "id": 1,
+  "email": "alice@example.com",
+  "created_at": "2026-11-29T10:00:00Z"
+}
+```
+
+Errors: `400` for invalid input, `400` with `error: "email_taken"` if the email exists.
+
+### POST /auth/login
+
+Logs in and sets the `token` cookie. No authentication.
+
+Request:
+
+```json
+{
+  "email": "alice@example.com",
+  "password": "at-least-12-chars"
+}
+```
+
+Response `200`: the same user object as `/auth/me`, with the cookie set.
+
+Errors: `401` with `error: "invalid_credentials"` for a wrong email or password. The message is the same in both cases.
+
+### POST /auth/logout
+
+Clears the `token` cookie. Requires a valid token.
+
+Response `200`:
+
+```json
+{
+  "message": "logged out"
+}
+```
+
+### GET /auth/me
+
+Returns the current user. Requires a valid token.
+
+Response `200`:
+
+```json
+{
+  "id": 1,
+  "email": "alice@example.com",
+  "created_at": "2026-11-29T10:00:00Z"
+}
+```
+
+Roles are per network, so this response does not include a role. Network memberships are returned by `GET /networks`, which is not in this version of the contract.
+
+### POST /auth/change-password
+
+Changes the password. Requires a valid token.
+
+Request:
+
+```json
+{
+  "current_password": "at-least-12-chars",
+  "new_password": "another-12-chars"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "message": "password changed"
+}
+```
+
+Errors: `400` if `new_password` is too short, `401` with `error: "invalid_credentials"` if `current_password` is wrong.
+
+## Networks
+
+### POST /networks
+
+Creates a network. The caller becomes its admin. Requires a valid token.
+
+Request:
+
+```json
+{
+  "name": "Home lab"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "id": 1,
+  "name": "Home lab",
+  "role": "admin"
+}
+```
+
+### POST /networks/join
+
+Joins a network with an invite token. Requires a valid token.
+
+Request:
+
+```json
+{
+  "token": "the-invite-token"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "network_id": 1,
+  "role": "user"
+}
+```
+
+Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, or already used. `400` with `error: "already_member"` if the caller already belongs to the network.
+
+## Admin routes
+
+These routes are scoped to one network. The caller must be a member with role `admin` of `network_id`. A member with role `user` gets `403`. A caller with no membership gets `403`. No token gets `401`.
+
+### GET /networks/{network_id}/admin/conflicts
+
+Lists open conflicts in the network.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 7,
+    "file_path": "notes.txt",
+    "main": {"node_id": "bob-laptop", "hash": "3a7bd3e2..."},
+    "other": {"node_id": "alice-pc", "hash": "9f86d081..."},
+    "base_version": 4,
+    "created_at": "2026-11-29T10:05:00Z"
+  }
+]
+```
+
+`hash` values are shown as full SHA-256 hex digests in responses. The examples above are shortened for readability.
+
+### POST /networks/{network_id}/admin/conflicts/{id}/resolve
+
+Resolves an open conflict. The server creates a new version of the file with the chosen content and sends it to the nodes as an ordinary edit.
+
+Request:
+
+```json
+{
+  "keep": "main"
+}
+```
+
+`keep` must be `main` or `other`.
+
+Response `200`:
+
+```json
+{
+  "id": 7,
+  "status": "resolved",
+  "file_path": "notes.txt",
+  "new_version": 5
+}
+```
+
+Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
+
+## Not in this contract
+
+The following are not yet defined and should be added here before anyone builds them: the node-to-backend authentication header (`NODE_KEY`), member removal, the file listing for the web app, and the sync log.
