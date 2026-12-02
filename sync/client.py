@@ -2,11 +2,8 @@ import socket
 
 import constants
 
-SERVER = "127.0.0.2"
-ADDR = (SERVER, constants.PORT)
-
 client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-client.connect(ADDR)
+client.connect(constants.ADDR)
 
 def send(msg):
     message = msg.encode(constants.FORMAT)
@@ -18,4 +15,6 @@ def send(msg):
 
 send("Hello Server!")
 send("How are you?")
-send("!DISCONNECT")
+send(constants.DISCONNECT_MESSAGE)
+
+client.close()
