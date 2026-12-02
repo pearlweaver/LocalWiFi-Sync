@@ -3,11 +3,8 @@ import threading
 
 import constants
 
-SERVER = socket.gethostbyname(socket.gethostname())
-ADDR = (SERVER, constants.PORT)
-
 server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-server.bind(ADDR)
+server.bind(constants.ADDR)
 
 def handle_client(conn, addr):
     print(f"[NEW CONNECTION] {addr} connected.")
@@ -22,20 +19,20 @@ def handle_client(conn, addr):
 
             if msg == constants.DISCONNECT_MESSAGE:
                 connected = False
-                print(f"[DISCONNECTED] client {addr} disconnected.")
+                print(f"[DISCONNECTED] client {addr[0]}:{addr[1]} disconnected.")
             else:
-                print(f"[{addr}] {msg}")
+                print(f"[{addr[0]}:{addr[1]}] {msg}")
 
 def start():
     server.listen()
-    print(f"[LISTENING] server listening on {ADDR}.")
+    print(f"[LISTENING] server listening on {constants.ADDR}.")
 
     while True:
         conn, addr = server.accept()
         thread = threading.Thread(target=handle_client, args=(conn, addr))
         thread.start()
-        print(f"[CONNECTED] client {addr} connected to the server {ADDR}")
+        print(f"[CONNECTED] client {addr} connected to the server {constants.ADDR}")
         print(f"[ACTIVE CONNECTIONS] {threading.active_count() - 1} connections")
 
-print(f"[STARTING] server starting on {ADDR}...")
+print(f"[STARTING] server starting on {constants.ADDR}...")
 start()
