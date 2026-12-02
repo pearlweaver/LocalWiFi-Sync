@@ -143,8 +143,14 @@ Using Bluetooth as the transport was rejected because the socket tests, the LOCA
 
 ## Open questions
 
+### Multiple networks on one Wi-Fi
+
+- The network ID is not a secret. Any device on the Wi-Fi can read it from a HELLO broadcast. The handshake must prove membership, through a shared network secret or a per-node key, before any file moves. This must be decided before the sync engine is built.
+- Ports are per machine, not per network. Only one process on a laptop can bind port 9000. A laptop in two networks needs a second sync process with a different port and a separate sync folder. All nodes in one network must agree on the port.
+- One backend serves every network. The `networks` and `memberships` tables hold any number of networks.
 - Whether one user may belong to several networks. The membership table already allows it, but the join flow and UI are not designed for it yet.
 - Who may remove a member: only admins, or also a member who leaves on their own.
 - How nodes prove they belong to a network. Options are a shared network secret from `.env` or a per-node key issued by the backend. The README currently lists a single `NODE_KEY`.
 - Whether deletions are tracked as tombstones in the `files` table so a deleted file is not restored by a peer that still has it.
 - The exact discovery port (proposed 9001) and whether discovery broadcasts should be limited to one subnet.
+
