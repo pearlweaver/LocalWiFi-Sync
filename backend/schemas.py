@@ -1,0 +1,162 @@
+import re
+from typing import Optional
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+PHONE_RE = re.compile(r"^\+?[0-9]{7,15}$")
+
+
+def check_new_password(value: str) -> str:
+    if len(value) < 12:
+        raise ValueError("must be at least 12 characters")
+    if len(value.encode("utf-8")) > 72:
+        raise ValueError("must be at most 72 bytes")
+    return value
+
+
+def check_phone(value: Optional[str]) -> Optional[str]:
+    if value is None:
+        return None
+    value = value.strip()
+    if not PHONE_RE.match(value):
+        raise ValueError("must be 7 to 15 digits with an optional leading +")
+    return value
+
+
+def check_name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("must not be empty")
+    return value
+
+
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str
+    phone: Optional[str] = None
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("password")
+    @classmethod
+    def valid_password(cls, v: str) -> str:
+        return check_new_password(v)
+
+    @field_validator("phone")
+    @classmethod
+    def valid_phone(cls, v: Optional[str]) -> Optional[str]:
+        return check_phone(v)
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=256)
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def valid_password(cls, v: str) -> str:
+        return check_new_password(v)
+
+
+class NetworkIn(BaseModel):
+    name: str = Field(max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, v: str) -> str:
+        return check_name(v)
+
+
+class JoinIn(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+
+
+class ResolveIn(BaseModel):
+    keep: str
+
+
+class RecordIn(BaseModel):
+    title: str = Field(max_length=200)
+    phone: Optional[str] = None
+
+    @field_validator("title")
+    @classmethod
+    def valid_title(cls, v: str) -> str:
+        return check_name(v)
+
+    @field_validator("phone")
+    @classmethod
+    def valid_phone(cls, v: Optional[str]) -> Optional[str]:
+        return check_phone(v)
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    created_at: str
+
+
+class MessageOut(BaseModel):
+    message: str
+
+
+class NetworkOut(BaseModel):
+    id: int
+    name: str
+    role: str
+
+
+class JoinOut(BaseModel):
+    network_id: int
+    role: str
+
+
+class InviteOut(BaseModel):
+    token: str
+    expires_at: str
+
+
+class ConflictSide(BaseModel):
+    node_id: str
+    hash: str
+
+
+class ConflictOut(BaseModel):
+    id: int
+    file_path: str
+    main: ConflictSide
+    other: ConflictSide
+    base_version: int
+    created_at: str
+
+
+class ResolveOut(BaseModel):
+    id: int
+    status: str
+    file_path: str
+    new_version: int
+
+
+class RecordOut(BaseModel):
+    id: int
+    title: str
+    phone: Optional[str]
+    created_at: str
+
+
+class HealthOut(BaseModel):
+    hostname: str
+    ip: str
+    database: bool
