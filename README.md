@@ -4,7 +4,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
-- Backend (FastAPI, PostgreSQL): in progress
+- Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, and the health endpoint work; `/whoami` and the database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
 - Web frontend (Vue 3): planned
 - HTTPS and containerized deployment: planned
@@ -89,6 +89,8 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    pip install -r backend/requirements.txt
    ```
 
+   To run the tests, also run `pip install -r backend/requirements-dev.txt` and then `python -m pytest backend/tests`.
+
 2. Create the database:
 
    ```sql
@@ -146,8 +148,11 @@ The full API contract, including request and response fields, error format, and 
 | POST | `/auth/change-password` | Change the password |
 | POST | `/networks` | Create a network; the caller becomes admin |
 | POST | `/networks/join` | Join with an invite token |
+| POST | `/networks/{network_id}/admin/invites` | Create a single-use invite token (admin only) |
 | GET | `/networks/{network_id}/admin/conflicts` | List open conflicts (admin only) |
 | POST | `/networks/{network_id}/admin/conflicts/{id}/resolve` | Resolve a conflict with `main` or `other` (admin only) |
+| POST, GET | `/records` | Create a record, or list your own records |
+| GET, PUT, DELETE | `/records/{id}` | Read, replace, or delete one of your records |
 
 Status codes: 200, 201, 400, 401, 403, 404, and 500. Input validation errors return 400.
 
