@@ -1,0 +1,47 @@
+from datetime import datetime, timezone
+from fastapi import APIRouter, Depends
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from backend.db import get_db
+from backend.deps import current_user
+from backend.errors import ApiError
+from backend.models import Invite, Membership, Network, User
+from backend.schemas import JoinIn, JoinOut, NetworkIn, NetworkOut
+from backend.security import hash_token
+
+router = APIRouter(prefix="/networks", tags=["networks"])
+
+
+@router.post("", status_code=201, response_model=NetworkOut)
+def create_network(body: NetworkIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    net = Network(name=body.name)
+    db.add(net)
+    db.flush()
+    db.add(Membership(network_id=net.id, user_id=user.id, role="admin"))
+    db.commit()
+    return {"id": net.id, "name": net.name, "role": "admin"}
+
+
+@router.post("/join", response_model=JoinOut)
+def join_network(body: JoinIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    now = datetime.now(timezone.utc)
+    invite = db.scalar(
+        select(Invite).where(Invite.token_hash == hash_token(body.token), Invite.used_at.is_(None), Invite.expires_at > now)
+    )
+    if invite is None:
+        raise ApiError(400, "invite_invalid", "invite token is invalid, expired, or already used")
+    existing = db.scalar(select(Membership).where(Membership.network_id == invite.network_id, Membership.user_id == user.id))
+    if existing is not None:
+        raise ApiError(400, "already_member", "already a member of this network")
+    claim = db.execute(update(Invite).where(Invite.id == invite.id, Invite.used_at.is_(None)).values(used_at=now))
+    if claim.rowcount != 1:
+        db.rollback()
+        raise ApiError(400, "invite_invalid", "invite token is invalid, expired, or already used")
+    db.add(Membership(network_id=invite.network_id, user_id=user.id, role="user"))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(400, "already_member", "already a member of this network")
+    return {"network_id": invite.network_id, "role": "user"}
