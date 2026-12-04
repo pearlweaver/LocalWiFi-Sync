@@ -1,0 +1,274 @@
+from datetime import datetime, timedelta, timezone
+import jwt
+from sqlalchemy import select
+from backend.config import JWT_SECRET
+from backend.db import get_db
+from backend.main import app
+from backend.models import Change, Conflict, Invite, Membership, Record, SyncFile, User
+from backend.security import decrypt_text, hash_token
+from backend.tests.conftest import PASSWORD
+
+A = "/api/v1"
+
+
+def test_health_up(make_client):
+    r = make_client().get(f"{A}/health")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ip"] == "192.168.1.20" and body["database"] is True and body["hostname"]
+
+
+def test_health_db_down(make_client):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    bad = sessionmaker(bind=create_engine("sqlite:////nonexistent_dir/x.db"))
+
+    def broken():
+        s = bad()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    app.dependency_overrides[get_db] = broken
+    r = make_client().get(f"{A}/health")
+    assert r.status_code == 200 and r.json()["database"] is False
+
+
+def test_unknown_route_format(make_client):
+    r = make_client().get(f"{A}/nope")
+    assert r.status_code == 404 and r.json()["error"] == "not_found"
+
+
+def test_server_error_format(make_client):
+    def boom():
+        raise RuntimeError("x")
+    app.add_api_route("/api/v1/boom", boom)
+    r = make_client().get(f"{A}/boom")
+    assert r.status_code == 500 and r.json() == {"error": "internal_error", "message": "unexpected server error"}
+
+
+def test_validation_is_400_with_fields(make_client):
+    r = make_client().post(f"{A}/auth/register", json={"email": "bad", "password": "short"})
+    assert r.status_code == 400
+    body = r.json()
+    assert body["error"] == "validation_error" and set(body["fields"]) == {"email", "password"}
+
+
+def test_malformed_json_is_400(make_client):
+    r = make_client().post(f"{A}/auth/login", content="{oops", headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json()["error"] == "validation_error"
+
+
+def test_register_duplicate_and_case(make_client):
+    c = make_client()
+    ok = c.post(f"{A}/auth/register", json={"email": "Al@Example.com", "password": PASSWORD})
+    assert ok.status_code == 201 and ok.json()["email"] == "al@example.com"
+    dup = c.post(f"{A}/auth/register", json={"email": "AL@example.com", "password": PASSWORD})
+    assert dup.status_code == 400 and dup.json()["error"] == "email_taken"
+
+
+def test_password_hash_and_phone_encrypted(login, db):
+    c = login("a@example.com", "+15551234567")
+    user = db.scalar(select(User).where(User.email == "a@example.com"))
+    assert user.password_hash.startswith("$2") and PASSWORD not in user.password_hash
+    assert user.phone_encrypted and "5551234567" not in user.phone_encrypted
+    assert decrypt_text(user.phone_encrypted) == "+15551234567"
+    assert "phone" not in c.get(f"{A}/auth/me").json()
+
+
+def test_login_errors_identical(make_client, login):
+    login("a@example.com")
+    c = make_client()
+    wrong_pw = c.post(f"{A}/auth/login", json={"email": "a@example.com", "password": "wrong-password-1"})
+    no_user = c.post(f"{A}/auth/login", json={"email": "z@example.com", "password": "wrong-password-1"})
+    assert wrong_pw.status_code == no_user.status_code == 401
+    assert wrong_pw.json() == no_user.json()
+
+
+def test_cookie_flags(make_client, login):
+    login("a@example.com")
+    r = make_client().post(f"{A}/auth/register", json={"email": "b@example.com", "password": PASSWORD})
+    c = make_client()
+    r = c.post(f"{A}/auth/login", json={"email": "b@example.com", "password": PASSWORD})
+    header = r.headers["set-cookie"].lower()
+    assert "token=" in header and "httponly" in header and "samesite=strict" in header and "secure" not in header
+    assert "max-age=1200" in header
+
+
+def test_me_and_jwt_checks(login, make_client):
+    c = login("a@example.com")
+    assert c.get(f"{A}/auth/me").status_code == 200
+    assert make_client().get(f"{A}/auth/me").status_code == 401
+    now = datetime.now(timezone.utc)
+    expired = jwt.encode({"sub": "1", "exp": now - timedelta(minutes=1)}, JWT_SECRET, algorithm="HS256")
+    forged = jwt.encode({"sub": "1", "exp": now + timedelta(minutes=5)}, "x" * 40, algorithm="HS256")
+    nosub = jwt.encode({"exp": now + timedelta(minutes=5)}, JWT_SECRET, algorithm="HS256")
+    for tok in (expired, forged, nosub, "garbage"):
+        d = make_client()
+        d.cookies.set("token", tok)
+        assert d.get(f"{A}/auth/me").status_code == 401
+    d = make_client()
+    d.cookies.set("token", expired)
+    assert d.get(f"{A}/auth/me").json()["error"] == "token_expired"
+
+
+def test_jwt_claims(login):
+    c = login("a@example.com")
+    claims = jwt.decode(c.cookies.get("token"), JWT_SECRET, algorithms=["HS256"])
+    assert 15 * 60 <= claims["exp"] - claims["iat"] <= 30 * 60 and claims["sub"] == "1"
+    assert jwt.get_unverified_header(c.cookies.get("token"))["alg"] == "HS256"
+
+
+def test_logout(login):
+    c = login("a@example.com")
+    assert c.post(f"{A}/auth/logout").json() == {"message": "logged out"}
+    assert c.get(f"{A}/auth/me").status_code == 401
+
+
+def test_logout_requires_login(make_client):
+    assert make_client().post(f"{A}/auth/logout").status_code == 401
+
+
+def test_change_password(login, make_client):
+    c = login("a@example.com")
+    assert c.post(f"{A}/auth/change-password", json={"current_password": "nope-nope-nope", "new_password": "another-12-chars"}).status_code == 401
+    assert c.post(f"{A}/auth/change-password", json={"current_password": PASSWORD, "new_password": "short"}).status_code == 400
+    assert c.post(f"{A}/auth/change-password", json={"current_password": PASSWORD, "new_password": "another-12-chars"}).status_code == 200
+    d = make_client()
+    assert d.post(f"{A}/auth/login", json={"email": "a@example.com", "password": PASSWORD}).status_code == 401
+    assert d.post(f"{A}/auth/login", json={"email": "a@example.com", "password": "another-12-chars"}).status_code == 200
+
+
+def test_long_password_is_handled(make_client):
+    c = make_client()
+    r = c.post(f"{A}/auth/register", json={"email": "a@example.com", "password": "x" * 80})
+    assert r.status_code == 400
+    r = c.post(f"{A}/auth/login", json={"email": "a@example.com", "password": "x" * 80})
+    assert r.status_code == 401
+
+
+def test_network_create_and_admin_matrix(login, make_client, db):
+    admin = login("admin@example.com")
+    other = login("other@example.com")
+    net = admin.post(f"{A}/networks", json={"name": "Home lab"})
+    assert net.status_code == 201 and net.json() == {"id": 1, "name": "Home lab", "role": "admin"}
+    url = f"{A}/networks/1/admin/conflicts"
+    assert make_client().get(url).status_code == 401
+    assert other.get(url).status_code == 403
+    assert admin.get(url).status_code == 200 and admin.get(url).json() == []
+    invite = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    assert other.post(f"{A}/networks/join", json={"token": invite}).json() == {"network_id": 1, "role": "user"}
+    assert other.get(url).status_code == 403
+    assert other.get(url).json()["error"] == "admin_required"
+    db.query(Membership).filter(Membership.user_id == 2).delete()
+    db.commit()
+    assert other.get(url).status_code == 403
+    assert other.get(url).json()["error"] == "not_a_member"
+    assert admin.get(f"{A}/networks/999/admin/conflicts").status_code == 403
+
+
+def test_network_name_validation(login):
+    c = login("a@example.com")
+    assert c.post(f"{A}/networks", json={"name": "   "}).status_code == 400
+    assert c.post(f"{A}/networks", json={}).status_code == 400
+
+
+def test_invite_rules(login, db):
+    admin = login("admin@example.com")
+    u2 = login("u2@example.com")
+    u3 = login("u3@example.com")
+    admin.post(f"{A}/networks", json={"name": "n"})
+    tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    stored = db.scalar(select(Invite))
+    assert stored.token_hash == hash_token(tok) and tok not in stored.token_hash
+    assert u2.post(f"{A}/networks/1/admin/invites").status_code == 403
+    assert u2.post(f"{A}/networks/join", json={"token": tok}).status_code == 200
+    reuse = u3.post(f"{A}/networks/join", json={"token": tok})
+    assert reuse.status_code == 400 and reuse.json()["error"] == "invite_invalid"
+    assert u3.post(f"{A}/networks/join", json={"token": "unknown"}).json()["error"] == "invite_invalid"
+    tok2 = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    dup = u2.post(f"{A}/networks/join", json={"token": tok2})
+    assert dup.status_code == 400 and dup.json()["error"] == "already_member"
+    assert u3.post(f"{A}/networks/join", json={"token": tok2}).status_code == 200
+
+
+def test_invite_expiry(login, db):
+    admin = login("admin@example.com")
+    u2 = login("u2@example.com")
+    admin.post(f"{A}/networks", json={"name": "n"})
+    tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    inv = db.scalar(select(Invite))
+    inv.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    db.commit()
+    r = u2.post(f"{A}/networks/join", json={"token": tok})
+    assert r.status_code == 400 and r.json()["error"] == "invite_invalid"
+
+
+def test_invite_lifetime_is_24h(login, db):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks/1/admin/invites")
+    inv = db.scalar(select(Invite))
+    exp = inv.expires_at if inv.expires_at.tzinfo else inv.expires_at.replace(tzinfo=timezone.utc)
+    assert timedelta(hours=23, minutes=59) < exp - datetime.now(timezone.utc) <= timedelta(hours=24)
+
+
+def seed_conflict(db, network_id=1):
+    db.add(SyncFile(network_id=network_id, path="notes.txt", version=5, hash="b" * 64, updated_by_node="bob-laptop"))
+    db.add(Conflict(network_id=network_id, path="notes.txt", base_version=4, main_node_id="bob-laptop",
+                    main_hash="b" * 64, other_node_id="alice-pc", other_hash="a" * 64))
+    db.commit()
+
+
+def test_conflicts_list_and_resolve(login, db):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks", json={"name": "m"})
+    seed_conflict(db)
+    listed = admin.get(f"{A}/networks/1/admin/conflicts").json()
+    assert listed[0]["main"] == {"node_id": "bob-laptop", "hash": "b" * 64}
+    assert listed[0]["other"]["node_id"] == "alice-pc" and listed[0]["base_version"] == 4
+    assert admin.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "both"}).json()["error"] == "invalid_choice"
+    assert admin.post(f"{A}/networks/2/admin/conflicts/1/resolve", json={"keep": "main"}).status_code == 404
+    assert admin.post(f"{A}/networks/1/admin/conflicts/99/resolve", json={"keep": "main"}).status_code == 404
+    assert admin.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={}).status_code == 400
+    r = admin.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "other"})
+    assert r.status_code == 200 and r.json() == {"id": 1, "status": "resolved", "file_path": "notes.txt", "new_version": 6}
+    f = db.scalar(select(SyncFile))
+    assert f.version == 6 and f.hash == "a" * 64
+    ch = db.scalar(select(Change))
+    assert ch.base_version == 5 and ch.new_version == 6 and ch.hash == "a" * 64
+    again = admin.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "main"})
+    assert again.status_code == 400 and again.json()["error"] == "already_resolved"
+    assert admin.get(f"{A}/networks/1/admin/conflicts").json() == []
+
+
+def test_resolve_needs_admin(login, db):
+    admin = login("admin@example.com")
+    user = login("u@example.com")
+    admin.post(f"{A}/networks", json={"name": "n"})
+    tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    user.post(f"{A}/networks/join", json={"token": tok})
+    seed_conflict(db)
+    assert user.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "main"}).status_code == 403
+
+
+def test_records_crud_and_isolation(login, make_client, db):
+    a = login("a@example.com")
+    b = login("b@example.com")
+    assert make_client().get(f"{A}/records").status_code == 401
+    r = a.post(f"{A}/records", json={"title": "Form 1", "phone": "03001234567"})
+    assert r.status_code == 201 and r.json()["phone"] == "03001234567"
+    row = db.scalar(select(Record))
+    assert "03001234567" not in row.phone_encrypted and decrypt_text(row.phone_encrypted) == "03001234567"
+    assert a.get(f"{A}/records").json()[0]["phone"] == "03001234567"
+    assert b.get(f"{A}/records").json() == []
+    assert b.get(f"{A}/records/1").status_code == 404
+    assert b.put(f"{A}/records/1", json={"title": "x"}).status_code == 404
+    assert b.delete(f"{A}/records/1").status_code == 404
+    up = a.put(f"{A}/records/1", json={"title": "Form 1b"})
+    assert up.status_code == 200 and up.json()["title"] == "Form 1b" and up.json()["phone"] is None
+    assert a.delete(f"{A}/records/1").status_code == 200
+    assert a.get(f"{A}/records/1").status_code == 404
+    assert a.post(f"{A}/records", json={"title": "t", "phone": "abc"}).status_code == 400
