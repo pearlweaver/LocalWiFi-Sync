@@ -49,6 +49,8 @@ Login sets an httponly cookie named `token` containing a JWT (HS256, 15 to 30 mi
 
 Network routes also check the caller's membership in the requested network on every request. Membership with role `user` cannot call admin routes.
 
+Auth error codes: `not_authenticated` (cookie missing or token invalid), `token_expired` (token past its expiry), `not_a_member` (authenticated, no membership in the network), `admin_required` (member with role `user` on an admin route). A network the caller does not belong to returns `403`, the same as a network that does not exist, so network IDs cannot be probed.
+
 ## Health and identity
 
 ### GET /health
@@ -232,6 +234,19 @@ Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, o
 
 These routes are scoped to one network. The caller must be a member with role `admin` of `network_id`. A member with role `user` gets `403`. A caller with no membership gets `403`. No token gets `401`.
 
+### POST /networks/{network_id}/admin/invites
+
+Creates a single-use invite token for the network. The token is returned once. Only its SHA-256 hash is stored, and it expires after 24 hours.
+
+Response `201`:
+
+```json
+{
+  "token": "the-invite-token",
+  "expires_at": "2026-11-30T10:00:00Z"
+}
+```
+
 ### GET /networks/{network_id}/admin/conflicts
 
 Lists open conflicts in the network.
@@ -279,6 +294,29 @@ Response `200`:
 ```
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
+
+## Records
+
+Form records owned by the caller. The `phone` field is encrypted at rest with Fernet and returned decrypted. A record that belongs to another user returns `404`. All routes require a valid token.
+
+Record object:
+
+```json
+{
+  "id": 1,
+  "title": "Form 1",
+  "phone": "03001234567",
+  "created_at": "2026-11-29T10:00:00Z"
+}
+```
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/records` | `title` (1 to 200 chars), `phone` (optional, 7 to 15 digits, optional leading `+`) | `201` record |
+| GET | `/records` | none | `200` list of the caller's records |
+| GET | `/records/{id}` | none | `200` record, or `404` |
+| PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
+| DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
 
 ## Not in this contract
 
