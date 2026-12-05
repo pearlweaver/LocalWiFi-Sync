@@ -3,7 +3,7 @@ import sys
 
 import constants
 
-# ython client_1.py [server_ip]
+# python client.py [server_ip]
 TARGET_IP = sys.argv[1] if len(sys.argv) > 1 else constants.SERVER
 
 client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
