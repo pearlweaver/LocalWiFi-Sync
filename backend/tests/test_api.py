@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import jwt
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from backend.config import JWT_SECRET
 from backend.db import get_db
@@ -33,6 +34,28 @@ def test_health_db_down(make_client):
     app.dependency_overrides[get_db] = broken
     r = make_client().get(f"{A}/health")
     assert r.status_code == 200 and r.json()["database"] is False
+
+
+def whoami_from(host: str):
+    return TestClient(app, client=(host, 50000)).get(f"{A}/whoami")
+
+
+def test_whoami_local_loopback():
+    r = whoami_from("127.0.0.1")
+    assert r.status_code == 200
+    assert r.json() == {"client_ip": "127.0.0.1", "server_ip": "192.168.1.20", "origin": "local"}
+
+
+def test_whoami_local_server_ip():
+    r = whoami_from("192.168.1.20")
+    assert r.status_code == 200
+    assert r.json() == {"client_ip": "192.168.1.20", "server_ip": "192.168.1.20", "origin": "local"}
+
+
+def test_whoami_remote():
+    r = whoami_from("192.168.1.50")
+    assert r.status_code == 200
+    assert r.json() == {"client_ip": "192.168.1.50", "server_ip": "192.168.1.20", "origin": "remote"}
 
 
 def test_unknown_route_format(make_client):
