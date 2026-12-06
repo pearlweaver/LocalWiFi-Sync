@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import SQLAlchemyError
 from backend.db import init_db
 from backend.errors import install_handlers
-from backend.routes import admin, auth, health, networks, records
+from backend.routes import admin, auth, health, networks, records, whoami
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("backend")
@@ -28,5 +28,5 @@ app = FastAPI(
 )
 install_handlers(app)
 
-for module in (health, auth, networks, admin, records):
+for module in (health, whoami, auth, networks, admin, records):
     app.include_router(module.router, prefix="/api/v1")
