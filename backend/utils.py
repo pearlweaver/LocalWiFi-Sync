@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
-from backend.models import Record, User
+from backend.models import Membership, Record, User
 from backend.security import decrypt_text
 
 
@@ -10,8 +10,13 @@ def iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def user_out(user: User) -> dict:
-    return {"id": user.id, "email": user.email, "created_at": iso(user.created_at)}
+def user_out(user: User, memberships: Optional[list[Membership]] = None) -> dict:
+    return {
+        "id": user.id,
+        "email": user.email,
+        "created_at": iso(user.created_at),
+        "memberships": [{"network_id": m.network_id, "role": m.role} for m in memberships or []],
+    }
 
 
 def record_out(rec: Record) -> dict:

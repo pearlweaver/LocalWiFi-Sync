@@ -6,7 +6,7 @@ from backend.config import COOKIE_NAME, COOKIE_SECURE, JWT_EXPIRE_MINUTES
 from backend.db import get_db
 from backend.deps import current_user
 from backend.errors import ApiError
-from backend.models import User
+from backend.models import Membership, User
 from backend.schemas import ChangePasswordIn, LoginIn, MessageOut, RegisterIn, UserOut
 from backend.security import DUMMY_HASH, create_token, encrypt_text, hash_password, verify_password
 from backend.utils import user_out
@@ -45,7 +45,7 @@ def login(body: LoginIn, response: Response, db: Session = Depends(get_db)) -> d
         secure=COOKIE_SECURE,
         samesite="strict",
     )
-    return user_out(user)
+    return user_out(user, memberships_of(db, user.id))
 
 
 @router.post("/logout", response_model=MessageOut)
@@ -55,8 +55,12 @@ def logout(response: Response, user: User = Depends(current_user)) -> dict:
 
 
 @router.get("/me", response_model=UserOut)
-def me(user: User = Depends(current_user)) -> dict:
-    return user_out(user)
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return user_out(user, memberships_of(db, user.id))
+
+
+def memberships_of(db: Session, user_id: int) -> list[Membership]:
+    return list(db.scalars(select(Membership).where(Membership.user_id == user_id).order_by(Membership.network_id)))
 
 
 @router.post("/change-password", response_model=MessageOut)
