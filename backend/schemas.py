@@ -102,10 +102,16 @@ class RecordIn(BaseModel):
         return check_phone(v)
 
 
+class MembershipOut(BaseModel):
+    network_id: int
+    role: str
+
+
 class UserOut(BaseModel):
     id: int
     email: str
     created_at: str
+    memberships: list[MembershipOut]
 
 
 class MessageOut(BaseModel):

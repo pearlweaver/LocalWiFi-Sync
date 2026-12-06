@@ -136,6 +136,26 @@ def test_me_and_jwt_checks(login, make_client):
     assert d.get(f"{A}/auth/me").json()["error"] == "token_expired"
 
 
+def test_me_includes_memberships(login):
+    c = login("a@example.com")
+    assert c.get(f"{A}/auth/me").json()["memberships"] == []
+    c.post(f"{A}/networks", json={"name": "n"})
+    c.post(f"{A}/networks", json={"name": "m"})
+    assert c.get(f"{A}/auth/me").json()["memberships"] == [
+        {"network_id": 1, "role": "admin"},
+        {"network_id": 2, "role": "admin"},
+    ]
+
+
+def test_register_and_login_include_memberships(make_client, login):
+    first = make_client().post(f"{A}/auth/register", json={"email": "new@example.com", "password": PASSWORD})
+    assert first.status_code == 201 and first.json()["memberships"] == []
+    c = login("a@example.com")
+    c.post(f"{A}/networks", json={"name": "n"})
+    relogin = make_client().post(f"{A}/auth/login", json={"email": "a@example.com", "password": PASSWORD})
+    assert relogin.status_code == 200 and relogin.json()["memberships"] == [{"network_id": 1, "role": "admin"}]
+
+
 def test_jwt_claims(login):
     c = login("a@example.com")
     claims = jwt.decode(c.cookies.get("token"), JWT_SECRET, algorithms=["HS256"])

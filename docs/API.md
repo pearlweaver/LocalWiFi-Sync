@@ -109,9 +109,12 @@ Response `201`:
 {
   "id": 1,
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z"
+  "created_at": "2026-11-29T10:00:00Z",
+  "memberships": []
 }
 ```
+
+A new account has no network memberships yet.
 
 Errors: `400` for invalid input, `400` with `error: "email_taken"` if the email exists.
 
@@ -154,11 +157,15 @@ Response `200`:
 {
   "id": 1,
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z"
+  "created_at": "2026-11-29T10:00:00Z",
+  "memberships": [
+    {"network_id": 1, "role": "admin"},
+    {"network_id": 2, "role": "user"}
+  ]
 }
 ```
 
-Roles are per network, so this response does not include a role. Network memberships are returned by `GET /networks`, which is not in this version of the contract.
+Roles are per network, so `memberships` lists the user's role in every network they belong to. It is an empty list when the user belongs to no network. `GET /auth/me` looks up the memberships on every request, so a removed member is reflected immediately.
 
 ### POST /auth/change-password
 
