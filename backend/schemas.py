@@ -160,3 +160,9 @@ class HealthOut(BaseModel):
     hostname: str
     ip: str
     database: bool
+
+
+class WhoAmIOut(BaseModel):
+    client_ip: str
+    server_ip: str
+    origin: str
