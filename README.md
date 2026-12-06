@@ -4,7 +4,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
-- Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, and the health endpoint work; `/whoami` and the database link checks are pending
+- Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
 - Web frontend (Vue 3): planned
 - HTTPS and containerized deployment: planned
@@ -53,7 +53,7 @@ Users register, log in, log out, and change their password through the API. Pass
 
 A user who creates a network becomes its admin. Admins invite others with a random token. The server stores only the SHA-256 hash of the token, the token expires after 24 hours, and it works once.
 
-Roles are stored on the membership, not on the user. One person can be an admin of one network and a regular member of another. For each network route, the backend looks up the caller's membership on every request, so removing a member takes effect immediately.
+Roles are stored on the membership, not on the user. One person can be an admin of one network and a regular member of another. For each network route, the backend looks up the caller's membership on every request, so removing a member takes effect immediately. `GET /auth/me` returns the caller's memberships, with the role held in each network.
 
 | Situation | Response |
 |---|---|
@@ -134,7 +134,7 @@ For local testing, bind to `127.0.0.1` and connect from the same machine. The se
 
 ## API
 
-The full API contract, including request and response fields, error format, and status codes for each route, is in [docs/api.md](docs/API.md). Routes are under `/api/v1/`.
+The full API contract, including request and response fields, error format, and status codes for each route, is in [docs/API.md](docs/API.md). Routes are under `/api/v1/`.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -143,7 +143,7 @@ The full API contract, including request and response fields, error format, and 
 | POST | `/auth/register` | Create an account |
 | POST | `/auth/login` | Log in and set the JWT cookie |
 | POST | `/auth/logout` | Clear the JWT cookie |
-| GET | `/auth/me` | Current user |
+| GET | `/auth/me` | Current user and per-network roles |
 | POST | `/auth/change-password` | Change the password |
 | POST | `/networks` | Create a network; the caller becomes admin |
 | POST | `/networks/join` | Join with an invite token |
