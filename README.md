@@ -122,7 +122,6 @@ JWT_SECRET=replace-with-a-long-random-string
 FERNET_KEY=replace-with-a-fernet-key
 COOKIE_SECURE=false
 SERVER_IP=replace-with-this-machines-LAN-IP
-NODE_KEY=replace-with-a-random-node-key
 ```
 
 `COOKIE_SECURE` stays `false` until HTTPS is enabled, because browsers drop Secure cookies over plain HTTP. `SERVER_IP` supplies the IP address for the health endpoint, since `gethostbyname()` returns `127.0.1.1` on Ubuntu.

@@ -1,7 +1,6 @@
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional
 import bcrypt
 import jwt
 from cryptography.fernet import Fernet
@@ -38,7 +37,7 @@ def create_token(user_id: int) -> str:
     return jwt.encode(claims, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-def read_token(token: str) -> Optional[int]:
+def read_token(token: str) -> int:
     claims = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM], options={"require": ["exp", "sub"]})
     try:
         return int(claims["sub"])
