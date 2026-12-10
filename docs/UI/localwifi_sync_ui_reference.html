@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<!-- Static design preview only. Production implementation belongs in the Vue 3/Vite app described in UI.md. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalWiFi-Sync — Mesh Folder Synchronization</title>
+<style>
+:root {
+  --bg-canvas: #F5F5F5;
+  --bg-panel-from: #E2E4E8;
+  --bg-panel-to: #D5D8DF;
+  --bg-dark: #141414;
+  --bg-media: #0A0A0A;
+
+  --text-primary: #1A1A1A;
+  --text-display: #3A3D45;
+  --text-muted: #555555;
+  --text-inverse: #FFFFFF;
+
+  --magenta: #D81B60;
+  --btn-from: #9C144C;
+  --btn-to: #C2185B;
+  --gold: #B89F5D;
+  --pill-gold: #C5AE6E;
+  --slate: #8C92A4;
+
+  --watermark-light: rgba(180, 165, 130, 0.22);
+  --watermark-dark: rgba(255, 255, 255, 0.055);
+  --rule: 1px dotted #CCCCCC;
+
+  --f-display: "Playfair Display", "Didot", "Bodoni MT", Georgia, serif;
+  --f-script: "Pinyon Script", "Snell Roundhand", "Brush Script MT", cursive;
+  --f-body: Inter, "Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Interlocking chain-link SVG tiles */
+  --chain-svg-h: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='10' viewBox='0 0 26 10'%3E%3Crect x='1' y='1.5' width='13' height='7' rx='3.5' fill='none' stroke='%238C92A4' stroke-width='1.35'/%3E%3Crect x='14' y='1.5' width='13' height='7' rx='3.5' fill='none' stroke='%238C92A4' stroke-width='1.35'/%3E%3Cline x1='10' y1='5' x2='17' y2='5' stroke='%238C92A4' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+  --chain-svg-v: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='26' viewBox='0 0 10 26'%3E%3Crect x='1.5' y='1' width='7' height='13' rx='3.5' fill='none' stroke='%238C92A4' stroke-width='1.35'/%3E%3Crect x='1.5' y='14' width='7' height='13' rx='3.5' fill='none' stroke='%238C92A4' stroke-width='1.35'/%3E%3Cline x1='5' y1='10' x2='5' y2='17' stroke='%238C92A4' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; overflow-x: clip; }
+
+body {
+  font-family: var(--f-body);
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cpath d='M48 0L96 48L48 96L0 48Z' fill='none' stroke='%23000000' stroke-opacity='0.042' stroke-width='0.9'/%3E%3Cpath d='M48 41.5L49.4 46.6L54.5 48L49.4 49.4L48 54.5L46.6 49.4L41.5 48L46.6 46.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 -6.5L1.4 -1.4L6.5 0L1.4 1.4L0 6.5L-1.4 1.4L-6.5 0L-1.4 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 -6.5L97.4 -1.4L102.5 0L97.4 1.4L96 6.5L94.6 1.4L89.5 0L94.6 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 89.5L1.4 94.6L6.5 96L1.4 97.4L0 102.5L-1.4 97.4L-6.5 96L-1.4 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 89.5L97.4 94.6L102.5 96L97.4 97.4L96 102.5L94.6 97.4L89.5 96L94.6 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3C/svg%3E");
+  background-size: 96px 96px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+code { font-family: var(--f-mono); font-size: 0.9em; color: var(--text-display); }
+:focus-visible { outline: 2px dotted var(--magenta); outline-offset: 3px; }
+
+main { position: relative; }
+
+/* Ambient ornaments anchored strictly in outer gutters outside the 1200px container */
+.ambient-ornaments {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ambient-ornaments svg {
+  position: absolute;
+  overflow: visible;
+}
+.orn-ribbon-left { width: 150px; height: 200px; left: max(-24px, calc(50% - 770px)); top: 18%; }
+.orn-ribbon-gold-right { width: 130px; height: 190px; right: max(-18px, calc(50% - 760px)); top: 21%; }
+.orn-burst-silver { width: 120px; height: 120px; right: max(8px, calc(50% - 720px)); top: 30%; }
+.orn-swirl-mid { width: 150px; height: 220px; left: max(-24px, calc(50% - 760px)); top: 48%; }
+.orn-mesh-crest { width: 220px; height: 260px; right: max(-28px, calc(50% - 770px)); top: 55%; }
+.orn-burst-bottom { width: 120px; height: 120px; left: max(8px, calc(50% - 720px)); top: 76%; }
+
+main > :not(.ambient-ornaments) { position: relative; z-index: 1; }
+
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 clamp(24px, 6vw, 80px); position: relative; }
+
+/* Scalloped corner mask utility */
+.scalloped {
+  --n: 10px;
+  -webkit-mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 98%, #000) top left,
+    radial-gradient(circle var(--n) at 100% 0, #0000 98%, #000) top right,
+    radial-gradient(circle var(--n) at 0 100%, #0000 98%, #000) bottom left,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 98%, #000) bottom right;
+  -webkit-mask-size: 51% 51%;
+  -webkit-mask-repeat: no-repeat;
+  mask:
+    radial-gradient(circle var(--n) at 0 0, #0000 98%, #000) top left,
+    radial-gradient(circle var(--n) at 100% 0, #0000 98%, #000) top right,
+    radial-gradient(circle var(--n) at 0 100%, #0000 98%, #000) bottom left,
+    radial-gradient(circle var(--n) at 100% 100%, #0000 98%, #000) bottom right;
+  mask-size: 51% 51%;
+  mask-repeat: no-repeat;
+}
+
+/* Interlocking chain-link rules */
+.chain-h {
+  height: 10px;
+  background-image: var(--chain-svg-h);
+  background-repeat: repeat-x;
+  background-position: left center;
+}
+.chain-v {
+  width: 10px;
+  background-image: var(--chain-svg-v);
+  background-repeat: repeat-y;
+  background-position: center top;
+}
+
+/* Fixed top navigation */
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 32px;
+  background: linear-gradient(180deg, rgba(245, 245, 245, 0.96) 56%, rgba(245, 245, 245, 0));
+  pointer-events: none;
+}
+header > * { pointer-events: auto; }
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-family: var(--f-display);
+  line-height: 1.05;
+}
+.brand-mark { width: 38px; height: 38px; flex: none; }
+.brand-text { display: flex; flex-direction: column; }
+.brand small {
+  font-size: 9px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.brand span { font-size: 21px; letter-spacing: 0.02em; color: var(--text-display); }
+.brand b { color: var(--magenta); font-weight: 700; }
+
+nav {
+  display: flex;
+  gap: 26px;
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
+}
+nav a {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+  transition: color 0.2s;
+}
+nav a[aria-current="page"] { color: var(--magenta); }
+nav a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--magenta);
+  transform: translateY(-50%) rotate(45deg);
+}
+nav a:hover { color: var(--magenta); }
+
+section { padding: 84px 0; position: relative; }
+
+h2 {
+  font-family: var(--f-display);
+  font-size: clamp(34px, 4vw, 44px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-display);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.cap {
+  font-family: var(--f-script);
+  font-size: 1.65em;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #252830;
+  margin-right: -0.04em;
+  line-height: 0;
+  font-weight: 400;
+}
+
+.ribbon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 16px;
+  vertical-align: middle;
+  font: 600 11px/1 var(--f-body);
+  color: #fff;
+  letter-spacing: 0.04em;
+  background: var(--magenta);
+  padding: 9px 22px;
+  clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%);
+  position: relative;
+}
+.ribbon::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.65) 0 1px, transparent 1px 3px);
+}
+
+/* ScallopedButton with true concave translucent white inner border and zero drop-shadow */
+.btn {
+  --n: 8px;
+  position: relative;
+  display: inline-flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  min-width: 224px;
+  height: 48px;
+  padding: 0 28px;
+  font: 700 14px var(--f-display);
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: linear-gradient(90deg, var(--btn-from), var(--btn-to));
+  transition: filter 0.2s ease, background 0.2s ease;
+}
+.btn.scalloped::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle 11px at 0 0, transparent 9.5px, rgba(255, 255, 255, 0.42) 10px, rgba(255, 255, 255, 0.42) 11px, transparent 11.5px) top left / 14px 14px no-repeat,
+    radial-gradient(circle 11px at 100% 0, transparent 9.5px, rgba(255, 255, 255, 0.42) 10px, rgba(255, 255, 255, 0.42) 11px, transparent 11.5px) top right / 14px 14px no-repeat,
+    radial-gradient(circle 11px at 0 100%, transparent 9.5px, rgba(255, 255, 255, 0.42) 10px, rgba(255, 255, 255, 0.42) 11px, transparent 11.5px) bottom left / 14px 14px no-repeat,
+    radial-gradient(circle 11px at 100% 100%, transparent 9.5px, rgba(255, 255, 255, 0.42) 10px, rgba(255, 255, 255, 0.42) 11px, transparent 11.5px) bottom right / 14px 14px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)) 11px 3px / calc(100% - 22px) 1px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)) 11px calc(100% - 3px) / calc(100% - 22px) 1px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)) 3px 11px / 1px calc(100% - 22px) no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.42)) calc(100% - 3px) 11px / 1px calc(100% - 22px) no-repeat;
+}
+.btn:hover { filter: brightness(1.12); }
+.btn i { font-style: normal; transition: transform 0.2s ease; }
+.btn:hover i { transform: translateX(4px); }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-display);
+  border: 1px solid var(--slate);
+  min-width: 148px;
+  height: 44px;
+  padding: 0 20px;
+  font: 700 13px var(--f-display);
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: border-color 0.2s, color 0.2s;
+}
+.btn-ghost:hover { border-color: var(--magenta); color: var(--magenta); }
+
+.center { text-align: center; }
+
+/* FULL-BLEED HERO STAGE */
+.hero {
+  width: 100%;
+  padding: 72px 14px 36px;
+  position: relative;
+}
+.hero-outer {
+  position: relative;
+  width: 100%;
+  padding: 0 18px;
+}
+.hero-outer .star-pin {
+  position: absolute;
+  color: var(--slate);
+  font-size: 11px;
+  line-height: 1;
+}
+.hero-outer .sp-tl { top: 2px; left: 2px; }
+.hero-outer .sp-tr { top: 2px; right: 2px; }
+.hero-outer .sp-bl { bottom: 2px; left: 2px; }
+.hero-outer .sp-br { bottom: 2px; right: 2px; }
+.hero-outer .cv-l { position: absolute; left: 2px; top: 20px; bottom: 20px; }
+.hero-outer .cv-r { position: absolute; right: 2px; top: 20px; bottom: 20px; }
+
+.hero-frame {
+  position: relative;
+  width: 100%;
+  height: min(64vh, 560px);
+  min-height: 400px;
+  --n: 16px;
+  background: #22242A;
+}
+.panels {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: #1C1D22;
+}
+.panels > div {
+  margin-right: 2px;
+  background: linear-gradient(180deg, #2D2F37 0%, #444752 54%, #7A7E8B 84%, #CFD2DA 100%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 28px 12px 0;
+}
+.panels > div:nth-child(even) {
+  background: linear-gradient(180deg, #373A43 0%, #505360 54%, #878B97 84%, #D7DAE2 100%);
+}
+.panels > div:nth-child(4) {
+  background: linear-gradient(180deg, #1E2026 0%, #32353E 54%, #6C707D 84%, #C7CAD3 100%);
+}
+.panels > div:last-child { margin-right: 0; }
+.panels::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(142deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.02) 34%, transparent 34.5%),
+    linear-gradient(218deg, rgba(255, 255, 255, 0.08) 0%, transparent 38%);
+  pointer-events: none;
+}
+
+/* Tall editorial SVG hardware silhouettes anchored into the bottom fade */
+.panel-sil {
+  width: 82%;
+  max-width: 150px;
+  height: 82%;
+  color: rgba(235, 238, 245, 0.24);
+  transform: translateY(14px);
+}
+.panels > div:nth-child(4) .panel-sil { color: rgba(235, 238, 245, 0.19); }
+
+/* Multi-layer organic stipple dissolve at bottom of hero stage */
+.fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 36%, rgba(245, 245, 245, 0.72) 76%, var(--bg-canvas) 97%);
+}
+.fade::before {
+  content: "";
+  position: absolute;
+  inset: 38% 0 0;
+  opacity: 0.75;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Ccircle cx='5' cy='9' r='1' fill='%23F5F5F5'/%3E%3Ccircle cx='19' cy='4' r='0.9' fill='%23F5F5F5'/%3E%3Ccircle cx='33' cy='11' r='1.1' fill='%23F5F5F5'/%3E%3Ccircle cx='51' cy='7' r='0.9' fill='%23F5F5F5'/%3E%3Ccircle cx='12' cy='22' r='1.2' fill='%23F5F5F5'/%3E%3Ccircle cx='27' cy='25' r='0.8' fill='%23F5F5F5'/%3E%3Ccircle cx='44' cy='19' r='1.1' fill='%23F5F5F5'/%3E%3Ccircle cx='59' cy='27' r='1' fill='%23F5F5F5'/%3E%3Ccircle cx='7' cy='38' r='1.1' fill='%23F5F5F5'/%3E%3Ccircle cx='21' cy='42' r='1.3' fill='%23F5F5F5'/%3E%3Ccircle cx='38' cy='35' r='1' fill='%23F5F5F5'/%3E%3Ccircle cx='54' cy='44' r='1.2' fill='%23F5F5F5'/%3E%3Ccircle cx='15' cy='55' r='1.3' fill='%23F5F5F5'/%3E%3Ccircle cx='31' cy='58' r='1.1' fill='%23F5F5F5'/%3E%3Ccircle cx='47' cy='53' r='1.4' fill='%23F5F5F5'/%3E%3Ccircle cx='61' cy='60' r='1.2' fill='%23F5F5F5'/%3E%3C/svg%3E");
+  background-size: 48px 48px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.7) 55%, #000 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.7) 55%, #000 100%);
+}
+.hero-frame .chain-h { position: absolute; left: 2%; right: 2%; z-index: 2; }
+.hero-frame .c1 { top: 8px; }
+
+/* Single clean focal emblem inside hero */
+.emblem {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  font-family: var(--f-display);
+  z-index: 3;
+  white-space: nowrap;
+}
+.emblem .crest {
+  width: 66px;
+  height: 66px;
+  margin: 0 auto 10px;
+}
+.emblem .word {
+  font-size: clamp(44px, 7.6vw, 88px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+  line-height: 0.94;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.55);
+}
+.emblem .word em {
+  font-style: normal;
+  color: #FF3B81;
+}
+.emblem .sub-pill {
+  display: inline-block;
+  margin-top: 14px;
+  padding: 4px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+  font: 700 clamp(10px, 1.15vw, 12px) var(--f-body);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(20, 20, 24, 0.38);
+}
+
+.title-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  margin-top: -22px;
+  position: relative;
+  z-index: 4;
+  padding: 0 18px;
+}
+.title-lock {
+  text-align: center;
+  font-family: var(--f-display);
+  text-transform: uppercase;
+  color: var(--text-display);
+}
+.title-lock small {
+  display: block;
+  letter-spacing: 0.14em;
+  font-size: clamp(12px, 1.5vw, 17px);
+  font-weight: 600;
+}
+.title-lock strong {
+  display: block;
+  font-size: clamp(28px, 4.8vw, 54px);
+  letter-spacing: 0.03em;
+  font-weight: 500;
+  line-height: 1.06;
+}
+
+/* Clean hero tagline below the lockup, placing the large magenta numeral on the crisp canvas */
+.hero-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 26px;
+}
+.tagline {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  text-align: center;
+  font: 700 clamp(19px, 2.5vw, 28px)/1.25 var(--f-display);
+  color: var(--text-primary);
+}
+.tagline .peer-num {
+  color: var(--magenta);
+  font-size: clamp(48px, 6vw, 72px);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  margin: 0 2px;
+}
+.lan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #141414;
+  color: #fff;
+  font: 500 11.5px var(--f-mono);
+  letter-spacing: 0.06em;
+  padding: 6px 16px;
+  border-radius: 999px;
+}
+.lan-badge .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+/* INTRO + DOUBLE-FRAMED PERFORATED ACTIVITY TERMINAL */
+.lead {
+  max-width: 700px;
+  margin: 0 auto 52px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.95;
+  color: var(--text-primary);
+}
+
+.perf {
+  border: 5px dotted var(--slate);
+  background: var(--bg-media);
+  max-width: 840px;
+  margin: 0 auto;
+  aspect-ratio: 21 / 9;
+  min-height: 250px;
+  position: relative;
+  color: #d4d7df;
+  font: 13px/1.85 var(--f-mono);
+  padding: 28px 34px;
+  overflow: hidden;
+}
+.perf::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid rgba(140, 146, 164, 0.55);
+  pointer-events: none;
+  z-index: 2;
+}
+.perf::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 280px;
+  height: 92px;
+  background: radial-gradient(ellipse at 85% 85%, rgba(10, 10, 10, 0.94) 30%, transparent 74%);
+  pointer-events: none;
+  z-index: 1;
+}
+.perf-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dotted rgba(140, 146, 164, 0.35);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+.perf-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: calc(100% - 42px);
+  overflow: hidden;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 76px 116px 86px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+.log-row .ts { color: var(--pill-gold); font-weight: 500; }
+.log-row .node { color: #FFFFFF; }
+.log-row .verb { color: #9A9EA8; }
+.log-row .target { color: #D4D7DF; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-row.is-conflict .ts,
+.log-row.is-conflict .verb { color: #ff6f9f; }
+
+.play-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 16px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #fff;
+  font-family: var(--f-display);
+  font-size: 21px;
+  letter-spacing: 0.05em;
+  transition: opacity 0.2s;
+}
+.play-btn:hover { opacity: 0.88; }
+.play-btn .cap { color: #fff; font-size: 1.85em; }
+.play-btn span.ring {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px dotted #fff;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.play-btn:hover span.ring {
+  border-color: var(--magenta);
+  background: rgba(216, 27, 96, 0.22);
+}
+
+/* NETWORKS GRID */
+.head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 52px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 36px;
+}
+.card { display: block; }
+.thumb-wrap {
+  position: relative;
+  padding: 10px;
+}
+.thumb-wrap .t {
+  position: absolute;
+  color: var(--slate);
+  font-size: 10px;
+  line-height: 1;
+  z-index: 2;
+}
+.t.tl { top: 2px; left: 2px; }
+.t.tr { top: 2px; right: 2px; }
+.t.bl { bottom: 2px; left: 2px; }
+.t.br { bottom: 2px; right: 2px; }
+
+.thumb {
+  --n: 10px;
+  aspect-ratio: 16 / 10;
+  background: #ECEEF3;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  transition: transform 0.22s ease;
+}
+.thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.card:hover .thumb { transform: scale(1.02); }
+
+.pill {
+  display: inline-block;
+  margin: 14px 0 8px 10px;
+  padding: 3px 12px;
+  font: 600 11px var(--f-body);
+  color: var(--text-primary);
+  background: var(--pill-gold);
+  border-left: 3px double #fff;
+  border-right: 3px double #fff;
+  outline: 1px solid var(--pill-gold);
+  outline-offset: 2px;
+}
+.pill.member {
+  background: #D8DCE3;
+  outline-color: #B8BEC9;
+}
+.pill.alert {
+  background: var(--magenta);
+  color: #FFFFFF;
+  outline-color: var(--magenta);
+}
+.card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  margin-left: 10px;
+  transition: color 0.2s;
+}
+.card .meta { margin: 6px 0 0 10px; font-size: 13px; font-weight: 600; color: #2B2E36; }
+.card .sub { margin: 2px 0 0 10px; font-size: 12px; color: var(--text-muted); }
+.card .sub-alert { color: var(--magenta); font-weight: 600; }
+.card:hover h3 { color: var(--magenta); }
+
+/* RECORDS: FULL-BLEED ASYMMETRIC SPLIT FEED */
+.split {
+  display: grid;
+  grid-template-columns: 42% 58%;
+  align-items: center;
+  padding: 84px 0;
+  width: 100%;
+}
+.silver {
+  background: linear-gradient(135deg, var(--bg-panel-from) 0%, var(--bg-panel-to) 58%, #C4C7D2 100%);
+  border-radius: 0 999px 999px 0;
+  padding: 76px 56px 76px max(48px, calc((100vw - 1200px) / 2 + clamp(24px, 6vw, 80px)));
+  min-height: 430px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+}
+.silver::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(32deg, transparent 48%, rgba(255, 255, 255, 0.28) 48.5%, rgba(255, 255, 255, 0.08) 100%);
+  pointer-events: none;
+}
+.silver > * { position: relative; z-index: 1; }
+
+.rows {
+  padding: 0 max(48px, calc((100vw - 1200px) / 2 + clamp(24px, 6vw, 80px))) 0 56px;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 0;
+  border-bottom: var(--rule);
+}
+.row:last-child { border-bottom: 0; }
+.date {
+  display: inline-block;
+  background: var(--text-primary);
+  color: #fff;
+  font: 500 12px var(--f-body);
+  padding: 2px 10px;
+  border-left: 3px double #fff;
+  border-right: 3px double #fff;
+  outline: 1px solid var(--text-primary);
+  outline-offset: 1px;
+}
+.row h4 {
+  font-weight: 600;
+  font-size: 15px;
+  margin-top: 9px;
+  line-height: 1.5;
+  transition: color 0.2s;
+}
+.row-sub {
+  margin-top: 4px;
+  font: 12px var(--f-mono);
+  color: var(--text-muted);
+}
+.row:hover h4 { color: var(--magenta); }
+
+/* PerforatedFrame thumbnail: dotted outer + hairline inner */
+.th {
+  position: relative;
+  flex: none;
+  width: 144px;
+  height: 86px;
+  border: 5px dotted var(--slate);
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font: 700 12px var(--f-mono);
+  letter-spacing: 0.08em;
+  color: var(--text-display);
+  transition: transform 0.2s, border-color 0.2s;
+}
+.th::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(140, 146, 164, 0.45);
+  pointer-events: none;
+}
+.th small {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.row:hover .th {
+  transform: scale(1.03);
+  border-color: var(--magenta);
+}
+
+/* CONFLICT RESOLUTION SHOWCASE */
+.conflict-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: var(--rule);
+}
+.conflict-meta {
+  font: 600 13px var(--f-mono);
+  color: var(--text-display);
+}
+.conflict-meta strong { color: var(--text-primary); }
+.conflict-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+}
+.conflict-pane {
+  position: relative;
+  border: 5px dotted var(--slate);
+  background: #FFFFFF;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+.conflict-pane::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(140, 146, 164, 0.5);
+  pointer-events: none;
+}
+.conflict-pane.is-chosen {
+  border-color: var(--gold);
+  background: #FAF8F2;
+}
+.conflict-pane-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.conflict-pane h3 {
+  font: 700 19px var(--f-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.conflict-kv {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 6px 12px;
+  font: 12.5px/1.6 var(--f-mono);
+  color: var(--text-muted);
+}
+.conflict-kv dt { text-transform: uppercase; letter-spacing: 0.06em; }
+.conflict-kv dd { color: var(--text-primary); word-break: break-all; }
+.conflict-excerpt {
+  background: #F5F5F5;
+  border-left: 2px solid var(--slate);
+  padding: 12px 14px;
+  font: 12.5px/1.65 var(--f-mono);
+  color: var(--text-display);
+}
+.conflict-pane .btn { width: 100%; min-width: 0; }
+.conflict-status-row {
+  margin-top: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ACCOUNT + ARCHED UTILITY CARDS */
+.acct-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+.acct-top p {
+  margin-top: 18px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.acct-top p::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 10px;
+  background: var(--magenta);
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+
+/* Circular 96x96 ring medallions */
+.rings { display: flex; gap: 24px; }
+.ring-btn {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 28%, #3c3d42, #0d0d0f);
+  color: #fff;
+  outline: 2px dotted rgba(255, 255, 255, 0.55);
+  outline-offset: -8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font: 600 11px/1.1 var(--f-display);
+  letter-spacing: 0.04em;
+  transition: transform 0.2s, outline-color 0.2s;
+}
+.ring-btn.m { background: radial-gradient(circle at 50% 28%, #731744, #220611); }
+.ring-btn:hover {
+  transform: translateY(-2px);
+  outline-color: var(--magenta);
+}
+.ring-btn svg { width: 20px; height: 20px; }
+
+.arches {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 52px;
+  max-width: 880px;
+  margin: 72px auto 0;
+  align-items: stretch;
+}
+.mark {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  pointer-events: none;
+  z-index: 0;
+  color: var(--watermark-light);
+  font: 700 clamp(54px, 9vw, 112px)/0.92 var(--f-display);
+  letter-spacing: 0.08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.mark span { display: block; }
+
+/* Clean symmetrical arched card with concentric ::after dotted arch */
+.arch {
+  position: relative;
+  z-index: 1;
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(170deg, #ECEEF2 0%, #D9DCE3 100%);
+  padding: 96px 40px 42px;
+  text-align: center;
+  border: 1px solid rgba(140, 146, 164, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+.arch::after {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 999px 999px 0 0;
+  border: 2px dotted var(--slate);
+  pointer-events: none;
+}
+.arch::before {
+  content: "✦";
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--slate);
+  font-size: 22px;
+}
+.ico {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  border-radius: 14px;
+  background: var(--text-primary);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font: 700 22px var(--f-display);
+}
+.ico.w {
+  background: #fff;
+  color: var(--text-primary);
+  border: 1px solid #D5D8DF;
+}
+.arch h3 { font-size: 18px; font-weight: 700; }
+.arch p { font-size: 13px; margin: 12px auto 0; max-width: 28ch; line-height: 1.85; color: #2B2E36; }
+.arch .btn { width: 100%; min-width: 0; }
+
+/* Inline drawers for interactive forms (Join, Invite, Add Record) */
+.drawer {
+  max-width: 880px;
+  margin: 28px auto 0;
+  border: 5px dotted var(--slate);
+  background: #FFFFFF;
+  padding: 28px 32px;
+  position: relative;
+}
+.drawer::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(140, 146, 164, 0.45);
+  pointer-events: none;
+}
+.drawer[hidden] { display: none; }
+.drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.drawer-head h3 {
+  font: 700 18px var(--f-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.drawer-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 16px;
+  align-items: end;
+}
+.drawer-fields-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.field { display: block; text-align: left; }
+.field label {
+  display: block;
+  font: 600 11px var(--f-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+.field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  font: 13px var(--f-mono);
+  border: 1px solid var(--slate);
+  background: #fff;
+}
+.field input:focus { outline: 2px dotted var(--magenta); outline-offset: 2px; }
+.field small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  min-height: 18px;
+  color: var(--text-muted);
+}
+.field small.err { color: var(--magenta); font-weight: 600; }
+.field small.ok { color: #15803d; font-weight: 600; }
+.account-feedback { margin-top: 14px; color: var(--text-muted); font-size: 12.5px; }
+
+/* AUTH VIEWS PREVIEW (/login & /register) */
+.auth-tabs {
+  display: inline-flex;
+  border: 1px solid var(--slate);
+  margin-left: auto;
+}
+.auth-tabs button {
+  min-height: 44px;
+  padding: 0 18px;
+  font: 700 12px var(--f-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-display);
+  transition: background 0.2s, color 0.2s;
+}
+.auth-tabs button[aria-selected="true"] {
+  background: var(--text-primary);
+  color: #FFFFFF;
+}
+.auth-shell {
+  max-width: 560px;
+  margin: 0 auto;
+  border: 5px dotted var(--slate);
+  background: #FFFFFF;
+  padding: 36px 40px;
+  position: relative;
+}
+.auth-shell::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(140, 146, 164, 0.45);
+  pointer-events: none;
+}
+.auth-shell[hidden] { display: none; }
+.auth-shell h3 {
+  font: 700 22px var(--f-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.auth-shell .auth-note {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 22px;
+}
+.auth-fields { display: grid; gap: 16px; margin-bottom: 22px; }
+.auth-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+/* UN-STRETCHED HALFTONE STIPPLE TRANSITION INTO DARK FOOTER */
+.wave-footer-wrap {
+  position: relative;
+  margin-top: 48px;
+  width: 100%;
+  height: 170px;
+  overflow: hidden;
+}
+.stipple-grain-layer {
+  position: absolute;
+  inset: 0;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Ccircle cx='6' cy='8' r='1.3' fill='%23141414'/%3E%3Ccircle cx='22' cy='14' r='0.9' fill='%23141414'/%3E%3Ccircle cx='40' cy='6' r='1.4' fill='%23141414'/%3E%3Ccircle cx='58' cy='18' r='1.1' fill='%23141414'/%3E%3Ccircle cx='78' cy='10' r='1.3' fill='%23141414'/%3E%3Ccircle cx='90' cy='24' r='1' fill='%23141414'/%3E%3Ccircle cx='14' cy='34' r='1.5' fill='%23141414'/%3E%3Ccircle cx='34' cy='30' r='1.1' fill='%23141414'/%3E%3Ccircle cx='52' cy='42' r='1.6' fill='%23141414'/%3E%3Ccircle cx='70' cy='36' r='1.2' fill='%23141414'/%3E%3Ccircle cx='86' cy='48' r='1.4' fill='%23141414'/%3E%3Ccircle cx='8' cy='58' r='1.2' fill='%23141414'/%3E%3Ccircle cx='26' cy='64' r='1.7' fill='%23141414'/%3E%3Ccircle cx='46' cy='58' r='1.3' fill='%23141414'/%3E%3Ccircle cx='64' cy='68' r='1.8' fill='%23141414'/%3E%3Ccircle cx='82' cy='62' r='1.4' fill='%23141414'/%3E%3Ccircle cx='16' cy='82' r='1.6' fill='%23141414'/%3E%3Ccircle cx='38' cy='86' r='1.9' fill='%23141414'/%3E%3Ccircle cx='56' cy='80' r='1.5' fill='%23141414'/%3E%3Ccircle cx='74' cy='88' r='1.7' fill='%23141414'/%3E%3Ccircle cx='92' cy='82' r='1.4' fill='%23141414'/%3E%3C/svg%3E");
+  background-size: 72px 72px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.35) 38%, rgba(0, 0, 0, 0.85) 68%, #000 92%);
+  mask-image: linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.35) 38%, rgba(0, 0, 0, 0.85) 68%, #000 92%);
+}
+.stipple-density-layer {
+  position: absolute;
+  inset: 0;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Ccircle cx='8' cy='10' r='1.8' fill='%23141414'/%3E%3Ccircle cx='28' cy='6' r='1.6' fill='%23141414'/%3E%3Ccircle cx='48' cy='14' r='2' fill='%23141414'/%3E%3Ccircle cx='18' cy='28' r='2.1' fill='%23141414'/%3E%3Ccircle cx='38' cy='26' r='1.9' fill='%23141414'/%3E%3Ccircle cx='56' cy='32' r='2.2' fill='%23141414'/%3E%3Ccircle cx='10' cy='46' r='2.3' fill='%23141414'/%3E%3Ccircle cx='30' cy='48' r='2.1' fill='%23141414'/%3E%3Ccircle cx='50' cy='52' r='2.4' fill='%23141414'/%3E%3C/svg%3E");
+  background-size: 48px 48px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.7) 72%, #000 95%);
+  mask-image: linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.7) 72%, #000 95%);
+}
+.stipple-wave-base {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 76px;
+  display: block;
+}
+
+footer {
+  background: var(--bg-dark);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+  padding: 64px 0 0;
+  margin-top: -2px;
+}
+.fmark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 34px;
+  text-align: center;
+  font: 700 clamp(38px, 8.2vw, 118px)/0.95 var(--f-display);
+  letter-spacing: 0.04em;
+  color: var(--watermark-dark);
+  white-space: nowrap;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.f1, .f2 {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+.f1 { align-items: center; margin-bottom: 120px; }
+.flogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  font: 700 clamp(32px, 4.5vw, 52px)/1 var(--f-display);
+}
+.flogo-mark { width: 62px; height: 62px; flex: none; }
+.flogo em { font-style: normal; color: var(--magenta); }
+.flogo small {
+  display: block;
+  font: 600 11px var(--f-body);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: #9A9EA8;
+  margin-top: 6px;
+}
+
+.fnav { display: flex; gap: 36px; flex-wrap: wrap; }
+.fnav a {
+  display: block;
+  min-height: 44px;
+  text-align: center;
+  font: 700 17px var(--f-display);
+  letter-spacing: 0.05em;
+  transition: color 0.2s;
+}
+.fnav a:hover,
+.fnav a[aria-current="page"] { color: var(--magenta); }
+.fnav a small {
+  display: block;
+  margin-top: 4px;
+  font: 12px var(--f-body);
+  color: #9A9EA8;
+  letter-spacing: 0;
+}
+.fnav a[aria-current="page"]::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 8px;
+  background: var(--magenta);
+  transform: rotate(45deg);
+  vertical-align: middle;
+}
+
+.f2 {
+  align-items: flex-end;
+  padding-bottom: 34px;
+  font-size: 12px;
+  color: #9A9EA8;
+}
+.f2-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.f2 a {
+  color: #fff;
+  font-family: var(--f-display);
+  font-size: 14px;
+  transition: color 0.2s;
+}
+.f2 a:hover { color: var(--magenta); }
+footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
+
+@media (max-width: 1240px) {
+  .ambient-ornaments { opacity: 0.35; }
+}
+
+@media (max-width: 767px) {
+  .ambient-ornaments { display: none; }
+  header {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    padding: 10px 18px 8px;
+    background: rgba(245, 245, 245, 0.96);
+  }
+  nav { justify-content: space-between; gap: 8px; font-size: 11px; flex-wrap: wrap; padding-left: 12px; }
+  .brand small { font-size: 8px; }
+  .brand span { font-size: 16px; }
+  .hero { padding-top: 112px; }
+  .hero-frame { height: 48vh; min-height: 300px; }
+  .emblem .word { font-size: clamp(32px, 8.4vw, 52px); }
+  .panels { grid-template-columns: repeat(3, 1fr); }
+  .panels > div:nth-child(n+4) { display: none; }
+  .title-row { grid-template-columns: 1fr; }
+  .title-row .chain-h { display: none; }
+  .grid, .arches, .split, .conflict-grid { grid-template-columns: 1fr; }
+  .silver { border-radius: 0 80px 80px 0; min-height: 0; padding: 48px 24px; }
+  .rows { padding: 24px 20px; }
+  .perf { aspect-ratio: auto; min-height: 240px; padding: 22px 20px 68px; }
+  .perf-lines { max-height: none; }
+  .log-row { grid-template-columns: 64px 90px 1fr; }
+  .log-row .target { grid-column: 1 / -1; }
+  .head-row { gap: 12px; }
+  .ribbon { margin-left: 0; }
+  .th { width: 96px; height: 60px; }
+  .arches { gap: 36px; }
+  .drawer-row, .drawer-fields-2 { grid-template-columns: 1fr; }
+  .auth-shell { padding: 26px 20px; }
+  .mark { top: 46%; font-size: clamp(44px, 11vw, 76px); }
+  .fnav { gap: 20px; }
+  .f1 { margin-bottom: 84px; }
+  .f2-links { gap: 12px 20px; flex-wrap: wrap; }
+}
+
+@media (max-width: 420px) {
+  header { padding-left: 14px; padding-right: 14px; }
+  nav { gap: 6px; font-size: 9.5px; letter-spacing: 0.02em; }
+  .hero { padding-left: 8px; padding-right: 8px; }
+  .hero-outer { padding: 0 12px; }
+  .emblem .word { font-size: clamp(28px, 8vw, 40px); }
+  .title-lock strong { font-size: 26px; }
+  .rows { padding-left: 14px; padding-right: 14px; }
+  .row { gap: 12px; }
+  .th { width: 76px; height: 54px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <a class="brand" href="#home">
+    <svg class="brand-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" stroke="#8C92A4" stroke-width="1.2" stroke-dasharray="2.5 2.5" />
+      <circle cx="32" cy="32" r="24" stroke="#1A1A1A" stroke-width="1.6" />
+      <path d="M18 18 A20 20 0 0 1 46 18" stroke="#D81B60" stroke-width="2" stroke-linecap="round" />
+      <path d="M46 46 A20 20 0 0 1 18 46" stroke="#D81B60" stroke-width="2" stroke-linecap="round" />
+      <circle cx="32" cy="8" r="3" fill="#D81B60" />
+      <circle cx="53" cy="44" r="2.6" fill="#1A1A1A" />
+      <circle cx="11" cy="44" r="2.6" fill="#1A1A1A" />
+      <text x="32" y="38" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-weight="700" font-size="20" letter-spacing="-1" fill="#1A1A1A">L<tspan fill="#D81B60">W</tspan></text>
+    </svg>
+    <div class="brand-text">
+      <small>LAN MESH SYNCHRONIZATION</small>
+      <span>Local<b>WiFi</b>-Sync</span>
+    </div>
+  </a>
+  <nav aria-label="Main">
+    <a href="#home" aria-current="page">HOME</a>
+    <a href="#networks">NETWORKS</a>
+    <a href="#conflicts">CONFLICTS</a>
+    <a href="#records">RECORDS</a>
+    <a href="#account">ACCOUNT</a>
+  </nav>
+</header>
+
+<main id="home">
+  <!-- Ambient ornamental ribbons & starbursts kept strictly in outer gutters -->
+  <div class="ambient-ornaments" aria-hidden="true">
+    <svg class="orn-ribbon-left" viewBox="0 0 180 220" focusable="false">
+      <path d="M148 16C92 4 42 30 48 72c4 29 44 30 60 9 15-20-4-39-21-29-13 8-9 23 2 25M24 152c30-17 63-14 78 9 13 20 0 45-21 42-18-3-18-25-3-29 10-3 17 5 14 12" fill="none" stroke="#8C92A4" stroke-width="1.2" opacity="0.45" />
+      <path d="M126 112l2.5 9.5 9.5 2.5-9.5 2.5-2.5 9.5-2.5-9.5-9.5-2.5 9.5-2.5z" fill="#B89F5D" opacity="0.7" />
+      <circle cx="105" cy="96" r="1.8" fill="#B89F5D" opacity="0.6" />
+      <circle cx="142" cy="145" r="1.4" fill="#B89F5D" opacity="0.55" />
+    </svg>
+
+    <svg class="orn-ribbon-gold-right" viewBox="0 0 140 210" focusable="false">
+      <path d="M48 16C18 52 72 95 36 142C16 168 68 188 112 176" fill="none" stroke="#B89F5D" stroke-width="1.25" opacity="0.5" />
+      <path d="M55 20C25 56 79 99 43 146C23 172 75 192 118 180" fill="none" stroke="#B89F5D" stroke-width="0.75" opacity="0.35" />
+      <path d="M98 44l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" fill="#B89F5D" opacity="0.65" />
+    </svg>
+
+    <svg class="orn-burst-silver" viewBox="0 0 140 140" focusable="false">
+      <path d="M70 6V134M6 70H134M24 24l92 92M116 24L24 116M70 26l8 36 36 8-36 8-8 36-8-36-36-8 36-8z" fill="none" stroke="#8C92A4" stroke-width="0.9" opacity="0.38" />
+    </svg>
+
+    <svg class="orn-swirl-mid" viewBox="0 0 180 260" focusable="false">
+      <path d="M150 18C95 6 45 31 51 72c4 29 44 30 60 9 15-20-4-39-21-29-13 8-9 23 2 25M28 156c30-17 63-14 78 9 13 20 0 45-21 42-18-3-18-25-3-29 10-3 17 5 14 12" fill="none" stroke="#8C92A4" stroke-width="1.2" opacity="0.38" />
+    </svg>
+
+    <svg class="orn-mesh-crest" viewBox="0 0 240 280" focusable="false">
+      <circle cx="150" cy="140" r="108" fill="none" stroke="#8C92A4" stroke-width="1.2" opacity="0.26" />
+      <circle cx="150" cy="140" r="82" fill="none" stroke="#8C92A4" stroke-width="0.9" stroke-dasharray="4 4" opacity="0.28" />
+      <polygon points="150,44 226,112 196,216 104,216 74,112" fill="none" stroke="#8C92A4" stroke-width="1.1" opacity="0.24" />
+      <line x1="150" y1="44" x2="150" y2="236" stroke="#8C92A4" stroke-width="0.8" opacity="0.2" />
+      <line x1="62" y1="140" x2="238" y2="140" stroke="#8C92A4" stroke-width="0.8" opacity="0.2" />
+    </svg>
+
+    <svg class="orn-burst-bottom" viewBox="0 0 140 140" focusable="false">
+      <path d="M52 24l2.4 8.6 8.6 2.4-8.6 2.4-2.4 8.6-2.4-8.6-8.6-2.4 8.6-2.4z" fill="#B89F5D" opacity="0.65" />
+      <path d="M84 58l1.6 5.4 5.4 1.6-5.4 1.6-1.6 5.4-1.6-5.4-5.4-1.6 5.4-1.6z" fill="#B89F5D" opacity="0.5" />
+    </svg>
+  </div>
+
+  <!-- FULL-BLEED HERO STAGE -->
+  <div class="hero">
+    <div class="hero-outer">
+      <span class="star-pin sp-tl" aria-hidden="true">✦</span>
+      <span class="star-pin sp-tr" aria-hidden="true">✦</span>
+      <span class="star-pin sp-bl" aria-hidden="true">✦</span>
+      <span class="star-pin sp-br" aria-hidden="true">✦</span>
+      <div class="chain-v cv-l" aria-hidden="true"></div>
+      <div class="chain-v cv-r" aria-hidden="true"></div>
+
+      <div class="hero-frame scalloped">
+        <div class="panels" aria-hidden="true">
+          <div>
+            <svg class="panel-sil" viewBox="0 0 140 340" preserveAspectRatio="xMidYMax meet">
+              <rect x="14" y="138" width="112" height="74" rx="5" fill="currentColor" />
+              <rect x="22" y="146" width="96" height="56" fill="#1C1D22" opacity="0.35" />
+              <polygon points="8,216 132,216 140,340 0,340" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <rect x="14" y="64" width="92" height="162" rx="4" fill="currentColor" />
+              <rect x="24" y="76" width="72" height="134" fill="#1C1D22" opacity="0.32" />
+              <path d="M46 226h28v32h22v82H24v-82h22z" fill="currentColor" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <rect x="30" y="90" width="60" height="250" rx="12" fill="currentColor" />
+              <rect x="38" y="112" width="44" height="186" rx="4" fill="#1C1D22" opacity="0.32" />
+              <rect x="52" y="98" width="16" height="4" rx="2" fill="#1C1D22" opacity="0.45" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <rect x="16" y="76" width="88" height="264" rx="8" fill="currentColor" />
+              <rect x="26" y="96" width="68" height="214" rx="2" fill="#1C1D22" opacity="0.32" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <rect x="20" y="54" width="80" height="286" rx="4" fill="currentColor" />
+              <path d="M30 82h60v10H30zm0 36h60v10H30zm0 36h60v10H30zm0 36h60v10H30z" fill="#1C1D22" opacity="0.35" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <path d="M16 142h88v198H16z" fill="currentColor" />
+              <circle cx="82" cy="176" r="6" fill="#FFFFFF" opacity="0.55" />
+              <path d="M28 214h64v6H28zm0 20h64v6H28z" fill="#1C1D22" opacity="0.3" />
+            </svg>
+          </div>
+          <div>
+            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
+              <path d="M30 84l8 90h-8l-8-90zm56 0l-8 90h8l8-90z" fill="currentColor" />
+              <rect x="12" y="172" width="96" height="168" rx="6" fill="currentColor" />
+              <path d="M26 204h68v8H26z" fill="#1C1D22" opacity="0.35" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="fade"></div>
+        <div class="chain-h c1" aria-hidden="true"></div>
+
+        <div class="emblem">
+          <svg class="crest" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <circle cx="32" cy="32" r="29" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="2.5 2.5" />
+            <circle cx="32" cy="32" r="24" stroke="#FFFFFF" stroke-width="1.6" />
+            <path d="M18 18 A20 20 0 0 1 46 18" stroke="#FF3B81" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M46 46 A20 20 0 0 1 18 46" stroke="#FF3B81" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="32" cy="8" r="3" fill="#FF3B81" />
+            <circle cx="53" cy="44" r="2.6" fill="#FFFFFF" />
+            <circle cx="11" cy="44" r="2.6" fill="#FFFFFF" />
+            <text x="32" y="38" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-weight="700" font-size="20" letter-spacing="-1" fill="#FFFFFF">L<tspan fill="#FF3B81">W</tspan></text>
+          </svg>
+          <h1 class="word">Local<em>WiFi</em>-Sync</h1>
+          <span class="sub-pill">Mesh Folder · Zero Cloud</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="title-row">
+      <div class="chain-h" aria-hidden="true"></div>
+      <div class="title-lock">
+        <small>One folder on every laptop</small>
+        <strong>On Your Own Network</strong>
+      </div>
+      <div class="chain-h" aria-hidden="true"></div>
+    </div>
+
+    <div class="hero-bar">
+      <p class="tagline" aria-label="5 online peers syncing on one local network">
+        <span class="peer-num">5</span>
+        <span>online peers syncing on one local network</span>
+      </p>
+      <span class="lan-badge"><span class="dot"></span> LOCAL NETWORK · OFFLINE-CAPABLE</span>
+    </div>
+  </div>
+
+  <!-- INTRO + DOUBLE-FRAMED PERFORATED ACTIVITY TERMINAL -->
+  <section>
+    <div class="wrap">
+      <p class="lead">LocalWiFi-Sync keeps one shared folder identical on every laptop connected to the same Wi-Fi or hotspot. No internet is needed. When two people edit the same file, both versions are kept and an admin chooses which one stays.</p>
+
+      <div class="perf" role="region" aria-label="Sync activity stream preview">
+        <div class="perf-head">
+          <span>TCP :9000 · MESH ACTIVITY</span>
+          <span id="stream-status">ACTIVE STREAM</span>
+        </div>
+        <div class="perf-lines" id="log-feed">
+          <div class="log-row"><span class="ts">10:02:11</span><span class="node">bob-laptop</span><span class="verb">saved</span><span class="target">notes.txt (v5)</span></div>
+          <div class="log-row"><span class="ts">10:02:11</span><span class="node">alice-pc</span><span class="verb">received</span><span class="target">notes.txt (v5)</span></div>
+          <div class="log-row is-conflict"><span class="ts">10:03:40</span><span class="node">report.md</span><span class="verb">conflict</span><span class="target">alice-pc / bob-laptop (base v4)</span></div>
+          <div class="log-row"><span class="ts">10:04:02</span><span class="node">carol-pc</span><span class="verb">online</span><span class="target">192.168.1.24:9000</span></div>
+        </div>
+        <button class="play-btn" id="toggle-stream" type="button" aria-pressed="false" aria-label="Pause or resume sync log preview">
+          <span><span class="cap" id="stream-cap">P</span><span id="stream-label">AUSE</span></span>
+          <span class="ring" id="stream-icon" aria-hidden="true">❚❚</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- NETWORKS GRID -->
+  <section id="networks">
+    <div class="wrap">
+      <div class="head-row">
+        <h2><span class="cap">N</span>ETWORKS</h2>
+        <span class="ribbon">Your memberships</span>
+      </div>
+
+      <div class="grid">
+        <a class="card" href="#conflicts">
+          <div class="thumb-wrap">
+            <span class="t tl" aria-hidden="true">✦</span><span class="t tr" aria-hidden="true">✦</span>
+            <span class="t bl" aria-hidden="true">✦</span><span class="t br" aria-hidden="true">✦</span>
+            <div class="thumb scalloped">
+              <svg viewBox="0 0 320 200" aria-hidden="true">
+                <path d="M12 1H308A11 11 0 0 0 319 12V188A11 11 0 0 0 308 199H12A11 11 0 0 0 1 188V12A11 11 0 0 0 12 1Z" fill="none" stroke="#8C92A4" stroke-width="1.3" />
+                <line x1="76" y1="138" x2="160" y2="52" stroke="#8C92A4" stroke-width="1.5" />
+                <line x1="160" y1="52" x2="244" y2="138" stroke="#D81B60" stroke-width="2" stroke-dasharray="4 3" />
+                <line x1="76" y1="138" x2="244" y2="138" stroke="#8C92A4" stroke-width="1.5" />
+                <line x1="106" y1="74" x2="214" y2="74" stroke="#8C92A4" stroke-width="1.2" opacity="0.7" />
+                <line x1="160" y1="52" x2="160" y2="138" stroke="#8C92A4" stroke-width="1.2" opacity="0.7" />
+                <circle cx="160" cy="52" r="7" fill="#1A1A1A" />
+                <circle cx="76" cy="138" r="7" fill="#1A1A1A" />
+                <circle cx="244" cy="138" r="8" fill="#D81B60" />
+                <circle cx="106" cy="74" r="5" fill="#3A3D45" />
+                <circle cx="214" cy="74" r="5" fill="#3A3D45" />
+              </svg>
+            </div>
+          </div>
+          <span class="pill">Admin</span>
+          <h3>Home lab</h3>
+          <p class="meta">2026.11.29</p>
+          <p class="sub sub-alert">5 members · 1 open conflict</p>
+        </a>
+
+        <a class="card" href="#networks">
+          <div class="thumb-wrap">
+            <span class="t tl" aria-hidden="true">✦</span><span class="t tr" aria-hidden="true">✦</span>
+            <span class="t bl" aria-hidden="true">✦</span><span class="t br" aria-hidden="true">✦</span>
+            <div class="thumb scalloped">
+              <svg viewBox="0 0 320 200" aria-hidden="true">
+                <path d="M12 1H308A11 11 0 0 0 319 12V188A11 11 0 0 0 308 199H12A11 11 0 0 0 1 188V12A11 11 0 0 0 12 1Z" fill="none" stroke="#8C92A4" stroke-width="1.3" />
+                <polygon points="160,48 92,144 228,144" fill="none" stroke="#8C92A4" stroke-width="1.6" />
+                <circle cx="160" cy="48" r="7" fill="#1A1A1A" />
+                <circle cx="92" cy="144" r="7" fill="#D81B60" />
+                <circle cx="228" cy="144" r="7" fill="#1A1A1A" />
+              </svg>
+            </div>
+          </div>
+          <span class="pill member">Member</span>
+          <h3>Study group</h3>
+          <p class="meta">2026.12.02</p>
+          <p class="sub">3 members · in sync</p>
+        </a>
+
+        <a class="card" href="#networks">
+          <div class="thumb-wrap">
+            <span class="t tl" aria-hidden="true">✦</span><span class="t tr" aria-hidden="true">✦</span>
+            <span class="t bl" aria-hidden="true">✦</span><span class="t br" aria-hidden="true">✦</span>
+            <div class="thumb scalloped">
+              <svg viewBox="0 0 320 200" aria-hidden="true">
+                <path d="M12 1H308A11 11 0 0 0 319 12V188A11 11 0 0 0 308 199H12A11 11 0 0 0 1 188V12A11 11 0 0 0 12 1Z" fill="none" stroke="#8C92A4" stroke-width="1.3" />
+                <line x1="94" y1="100" x2="226" y2="100" stroke="#8C92A4" stroke-width="2" />
+                <circle cx="160" cy="100" r="3" fill="#B89F5D" />
+                <circle cx="94" cy="100" r="8" fill="#1A1A1A" />
+                <circle cx="226" cy="100" r="8" fill="#D81B60" />
+              </svg>
+            </div>
+          </div>
+          <span class="pill">Admin</span>
+          <h3>Lab demo</h3>
+          <p class="meta">2026.12.08</p>
+          <p class="sub">2 members · in sync</p>
+        </a>
+      </div>
+
+      <p class="center" style="margin-top: 56px;">
+        <button class="btn scalloped" id="open-create-network" type="button">Create network <i aria-hidden="true">+</i></button>
+      </p>
+
+      <div class="drawer" id="network-drawer" hidden>
+        <div class="drawer-head">
+          <h3>Create a network (<code>POST /api/v1/networks</code>)</h3>
+          <button class="btn-ghost" type="button" data-close-drawer="network-drawer">Close</button>
+        </div>
+        <div class="drawer-row">
+          <div class="field">
+            <label for="net-name">Network name</label>
+            <input id="net-name" type="text" placeholder="e.g. Home lab">
+            <small id="net-msg" role="status" aria-live="polite">Creator is assigned the admin role automatically.</small>
+          </div>
+          <button class="btn scalloped" id="create-net-btn" type="button">Create <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONFLICT RESOLUTION SHOWCASE (ADMIN) -->
+  <section id="conflicts">
+    <div class="wrap">
+      <div class="head-row">
+        <h2><span class="cap">C</span>ONFLICTS</h2>
+        <span class="ribbon" id="conflict-ribbon">1 open conflict · admin</span>
+      </div>
+
+      <div class="conflict-card-head">
+        <div class="conflict-meta">
+          Network: <strong>Home lab</strong> · File: <strong>notes.txt</strong> · Base version: <strong>v4</strong> · Created: <strong>2026.12.10</strong>
+        </div>
+        <span class="pill alert" id="conflict-pill">Open</span>
+      </div>
+
+      <div class="conflict-grid">
+        <div class="conflict-pane" id="pane-main">
+          <div>
+            <div class="conflict-pane-top">
+              <h3>Main version</h3>
+              <span class="pill">Higher node ID</span>
+            </div>
+            <dl class="conflict-kv" style="margin-top: 16px;">
+              <dt>Node ID</dt><dd>bob-laptop</dd>
+              <dt>SHA-256</dt><dd>3a7bd3e288e5b9c4a120...</dd>
+              <dt>Base</dt><dd>v4 → candidate v5</dd>
+            </dl>
+            <div class="conflict-excerpt" style="margin-top: 16px;">
+              Meeting order: socket test 1-4 verified on 192.168.1.5:9000.
+            </div>
+          </div>
+          <button class="btn scalloped" type="button" data-resolve="main">Keep main <i aria-hidden="true">→</i></button>
+        </div>
+
+        <div class="conflict-pane" id="pane-other">
+          <div>
+            <div class="conflict-pane-top">
+              <h3>Other version</h3>
+              <span class="pill member">Conflict copy</span>
+            </div>
+            <dl class="conflict-kv" style="margin-top: 16px;">
+              <dt>Node ID</dt><dd>alice-pc</dd>
+              <dt>SHA-256</dt><dd>9f86d081884c7d659a2f...</dd>
+              <dt>Copy file</dt><dd>notes.txt.conflict-alice-pc-9f86d081</dd>
+            </dl>
+            <div class="conflict-excerpt" style="margin-top: 16px;">
+              Updated firewall notes: allow TCP 9000 and UDP 9001 on LAN.
+            </div>
+          </div>
+          <button class="btn scalloped" type="button" data-resolve="other">Keep other <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+
+      <div class="conflict-status-row">
+        <span id="conflict-feedback" role="status" aria-live="polite">Admin resolution emits a new ordinary edit (v5) so offline peers catch up cleanly.</span>
+        <button class="btn-ghost" id="reset-conflict" type="button" hidden>Reset preview</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RECORDS: ASYMMETRIC SPLIT FEED (title + Fernet-encrypted phone) -->
+  <div class="split" id="records">
+    <div class="silver">
+      <h2><span class="cap">R</span>ECORDS</h2>
+      <span class="ribbon" style="margin: 0;">Encrypted records</span>
+      <button class="btn scalloped" id="open-record-drawer" type="button">Add record <i aria-hidden="true">+</i></button>
+    </div>
+
+    <div class="rows">
+      <a class="row" href="#records">
+        <div>
+          <span class="date">2026.12.10</span>
+          <h4>Lab coordinator — primary host station</h4>
+          <p class="row-sub">Phone: +1 ••• ••• 4567 (Fernet encrypted at rest)</p>
+        </div>
+        <span class="th"><span>FERNET</span><small>#01</small></span>
+      </a>
+      <a class="row" href="#records">
+        <div>
+          <span class="date">2026.12.09</span>
+          <h4>Backup node — Windows LAN client</h4>
+          <p class="row-sub">Phone: +1 ••• ••• 8910 (Fernet encrypted at rest)</p>
+        </div>
+        <span class="th"><span>FERNET</span><small>#02</small></span>
+      </a>
+      <a class="row" href="#records">
+        <div>
+          <span class="date">2026.12.08</span>
+          <h4>Hotspot relay — field test profile</h4>
+          <p class="row-sub">Phone: not provided</p>
+        </div>
+        <span class="th"><span>RECORD</span><small>#03</small></span>
+      </a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="drawer" id="record-drawer" hidden>
+      <div class="drawer-head">
+        <h3>New encrypted record (<code>POST /api/v1/records</code>)</h3>
+        <button class="btn-ghost" type="button" data-close-drawer="record-drawer">Close</button>
+      </div>
+      <div class="drawer-row">
+        <div class="drawer-fields-2">
+          <div class="field">
+            <label for="rec-title">Title (1–200 chars)</label>
+            <input id="rec-title" type="text" placeholder="e.g. Lab coordinator">
+            <small id="rec-title-msg"></small>
+          </div>
+          <div class="field">
+            <label for="rec-phone">Phone (optional, Fernet encrypted)</label>
+            <input id="rec-phone" type="text" placeholder="e.g. +15551234567">
+            <small id="rec-phone-msg"></small>
+          </div>
+        </div>
+        <button class="btn scalloped" id="save-record-btn" type="button">Save record <i aria-hidden="true">→</i></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCOUNT + CLEAN ARCHED UTILITY CARDS -->
+  <section id="account">
+    <div class="wrap">
+      <div class="acct-top">
+        <div>
+          <h2><span class="cap">A</span>CCOUNT</h2>
+          <p>Signed in as alice@example.com</p>
+        </div>
+        <div class="rings">
+          <button class="ring-btn" id="logout-demo" type="button" aria-label="Log out">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Log out</span>
+          </button>
+          <button class="ring-btn m" id="password-demo" type="button" aria-label="Change password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span>Password</span>
+          </button>
+        </div>
+      </div>
+      <p class="account-feedback" id="account-feedback" role="status" aria-live="polite">Cookie session active (HttpOnly, SameSite=Strict).</p>
+
+      <div class="arches">
+        <div class="mark" aria-hidden="true"><span>LOCALWIFI</span><span>SYNC</span></div>
+
+        <div class="arch">
+          <div>
+            <div class="ico w">+</div>
+            <h3>Join a network</h3>
+            <p>Use a single-use invite token from an admin. Tokens expire after 24 hours.</p>
+          </div>
+          <button class="btn scalloped" id="open-join-drawer" type="button">Join network <i aria-hidden="true">+</i></button>
+        </div>
+
+        <div class="arch">
+          <div>
+            <div class="ico">✦</div>
+            <h3>Invite someone</h3>
+            <p>Admins issue a one-time token for a peer. Share it directly on the local network.</p>
+          </div>
+          <button class="btn scalloped" id="open-invite-drawer" type="button">Create token <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+
+      <!-- Inline utility drawers opened from the clean arched cards -->
+      <div class="drawer" id="join-drawer" hidden>
+        <div class="drawer-head">
+          <h3>Join network (<code>POST /api/v1/networks/join</code>)</h3>
+          <button class="btn-ghost" type="button" data-close-drawer="join-drawer">Close</button>
+        </div>
+        <div class="drawer-row">
+          <div class="field">
+            <label for="tok">Invite token</label>
+            <input id="tok" type="text" placeholder="e.g. LWS-8942-XK9">
+            <small id="tok-msg" role="status" aria-live="polite">Paste a single-use invite token issued by an admin.</small>
+          </div>
+          <button class="btn scalloped" id="join-btn" type="button">Submit token <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+
+      <div class="drawer" id="invite-drawer" hidden>
+        <div class="drawer-head">
+          <h3>Admin invite (<code>POST /api/v1/networks/{id}/admin/invites</code>)</h3>
+          <button class="btn-ghost" type="button" data-close-drawer="invite-drawer">Close</button>
+        </div>
+        <div class="drawer-row">
+          <div class="field">
+            <label for="gen-tok">Issued token (stored as SHA-256 on server)</label>
+            <input id="gen-tok" type="text" readonly value="Click Generate to issue a single-use token">
+            <small id="gen-msg" role="status" aria-live="polite">Valid for 24 hours, single use.</small>
+          </div>
+          <button class="btn scalloped" id="mint-btn" type="button">Generate <i aria-hidden="true">→</i></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AUTH VIEWS PREVIEW (/login & /register) -->
+  <section id="auth-views">
+    <div class="wrap">
+      <div class="head-row">
+        <h2><span class="cap">A</span>UTHENTICATION</h2>
+        <span class="ribbon">Phase 2 routes</span>
+        <div class="auth-tabs" role="tablist" aria-label="Auth view preview">
+          <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="panel-login">Login (/login)</button>
+          <button type="button" role="tab" id="tab-register" aria-selected="false" aria-controls="panel-register">Register (/register)</button>
+        </div>
+      </div>
+
+      <div class="auth-shell" id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+        <h3>Sign in</h3>
+        <p class="auth-note">Sets an HttpOnly JWT cookie (<code>HS256</code>, 15–30 min expiry) via <code>POST /api/v1/auth/login</code>.</p>
+        <div class="auth-fields">
+          <div class="field">
+            <label for="login-email">Email</label>
+            <input id="login-email" type="email" placeholder="alice@example.com">
+            <small id="login-email-msg"></small>
+          </div>
+          <div class="field">
+            <label for="login-pass">Password</label>
+            <input id="login-pass" type="password" placeholder="At least 12 characters">
+            <small id="login-pass-msg"></small>
+          </div>
+        </div>
+        <div class="auth-actions">
+          <button class="btn scalloped" id="login-preview-btn" type="button">Log in <i aria-hidden="true">→</i></button>
+          <span id="login-status" style="font-size: 12px; color: var(--text-muted);" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <div class="auth-shell" id="panel-register" role="tabpanel" aria-labelledby="tab-register" hidden>
+        <h3>Create account</h3>
+        <p class="auth-note">Validates via Pydantic (<code>400</code> with <code>fields</code> map) at <code>POST /api/v1/auth/register</code>.</p>
+        <div class="auth-fields">
+          <div class="field">
+            <label for="reg-email">Email</label>
+            <input id="reg-email" type="email" placeholder="alice@example.com">
+            <small id="reg-email-msg"></small>
+          </div>
+          <div class="field">
+            <label for="reg-pass">Password (min 12 chars)</label>
+            <input id="reg-pass" type="password" placeholder="••••••••••••">
+            <small id="reg-pass-msg"></small>
+          </div>
+          <div class="field">
+            <label for="reg-phone">Phone (optional, Fernet encrypted)</label>
+            <input id="reg-phone" type="text" placeholder="+15551234567">
+            <small id="reg-phone-msg"></small>
+          </div>
+        </div>
+        <div class="auth-actions">
+          <button class="btn scalloped" id="reg-preview-btn" type="button">Register <i aria-hidden="true">→</i></button>
+          <span id="reg-status" style="font-size: 12px; color: var(--text-muted);" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- UN-STRETCHED HALFTONE STIPPLE TRANSITION -->
+  <div class="wave-footer-wrap" aria-hidden="true">
+    <div class="stipple-grain-layer"></div>
+    <div class="stipple-density-layer"></div>
+    <svg class="stipple-wave-base" viewBox="0 0 1440 76" preserveAspectRatio="none">
+      <path d="M0,44 Q360,12 720,46 T1440,34 L1440,76 L0,76 Z" fill="#141414" />
+    </svg>
+  </div>
+</main>
+
+<footer>
+  <div class="fmark" aria-hidden="true">LocalWiFi-Sync</div>
+  <div class="wrap">
+    <div class="f1">
+      <div class="flogo">
+        <svg class="flogo-mark" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <circle cx="32" cy="32" r="29" stroke="#8C92A4" stroke-width="1.2" stroke-dasharray="2.5 2.5" />
+          <circle cx="32" cy="32" r="24" stroke="#FFFFFF" stroke-width="1.6" />
+          <path d="M18 18 A20 20 0 0 1 46 18" stroke="#D81B60" stroke-width="2.2" stroke-linecap="round" />
+          <path d="M46 46 A20 20 0 0 1 18 46" stroke="#D81B60" stroke-width="2.2" stroke-linecap="round" />
+          <circle cx="32" cy="8" r="3" fill="#D81B60" />
+          <circle cx="53" cy="44" r="2.6" fill="#FFFFFF" />
+          <circle cx="11" cy="44" r="2.6" fill="#FFFFFF" />
+          <text x="32" y="38" text-anchor="middle" font-family="Playfair Display, Georgia, serif" font-weight="700" font-size="20" letter-spacing="-1" fill="#FFFFFF">L<tspan fill="#D81B60">W</tspan></text>
+        </svg>
+        <div>
+          Local<em>WiFi</em>-Sync
+          <small>Peer-to-Peer LAN Folder Sync</small>
+        </div>
+      </div>
+      <nav class="fnav" aria-label="Footer">
+        <a href="#home" aria-current="page">Home<small>Overview</small></a>
+        <a href="#networks">Networks<small>Memberships</small></a>
+        <a href="#conflicts">Conflicts<small>Resolution</small></a>
+        <a href="#records">Records<small>Encrypted</small></a>
+      </nav>
+    </div>
+
+    <div class="f2">
+      <div>MIT License · LocalWiFi-Sync</div>
+      <div class="f2-links">
+        <a href="https://github.com/pearlweaver/LocalWiFi-Sync" target="_blank" rel="noreferrer">GitHub Repository</a>
+        <a href="/docs">API Documentation</a>
+      </div>
+    </div>
+  </div>
+  <div class="chain-h" aria-hidden="true"></div>
+</footer>
+
+<script>
+  // Activity stream Play/Pause preview
+  const logFeed = document.getElementById('log-feed');
+  const toggleBtn = document.getElementById('toggle-stream');
+  const streamLabel = document.getElementById('stream-label');
+  const streamIcon = document.getElementById('stream-icon');
+  const streamStatus = document.getElementById('stream-status');
+
+  const sampleEvents = [
+    () => ({ ts: now(), node: 'dave-air', verb: 'received', target: 'schema.sql (v2)', conflict: false }),
+    () => ({ ts: now(), node: 'alice-pc', verb: 'saved', target: 'slides.pdf (v9)', conflict: false }),
+    () => ({ ts: now(), node: 'budget.csv', verb: 'conflict', target: 'carol-pc / dave-air (base v3)', conflict: true }),
+    () => ({ ts: now(), node: 'bob-laptop', verb: 'verified', target: 'checksum #48f1', conflict: false })
+  ];
+
+  function now() {
+    return new Date().toTimeString().slice(0, 8);
+  }
+
+  let paused = false;
+  let eventIdx = 0;
+
+  function appendLogRow(evt) {
+    const row = document.createElement('div');
+    row.className = evt.conflict ? 'log-row is-conflict' : 'log-row';
+    const fields = [
+      ['ts', evt.ts],
+      ['node', evt.node],
+      ['verb', evt.verb],
+      ['target', evt.target]
+    ];
+    for (const [cls, text] of fields) {
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = text;
+      row.appendChild(span);
+    }
+    logFeed.appendChild(row);
+    if (logFeed.children.length > 4) logFeed.removeChild(logFeed.firstElementChild);
+  }
+
+  setInterval(() => {
+    if (paused) return;
+    appendLogRow(sampleEvents[eventIdx % sampleEvents.length]());
+    eventIdx++;
+  }, 3200);
+
+  toggleBtn.addEventListener('click', () => {
+    paused = !paused;
+    toggleBtn.setAttribute('aria-pressed', String(paused));
+    streamLabel.textContent = paused ? 'LAY' : 'AUSE';
+    streamIcon.textContent = paused ? '▶' : '❚❚';
+    streamStatus.textContent = paused ? '❚❚ PAUSED' : 'ACTIVE STREAM';
+  });
+
+  // Inline drawers
+  function toggleDrawer(id) {
+    const drawer = document.getElementById(id);
+    if (!drawer) return;
+    const isHidden = drawer.hasAttribute('hidden');
+    if (isHidden) {
+      drawer.removeAttribute('hidden');
+      drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      drawer.setAttribute('hidden', '');
+    }
+  }
+
+  document.getElementById('open-create-network').addEventListener('click', () => toggleDrawer('network-drawer'));
+  document.getElementById('open-record-drawer').addEventListener('click', () => toggleDrawer('record-drawer'));
+  document.getElementById('open-join-drawer').addEventListener('click', () => toggleDrawer('join-drawer'));
+  document.getElementById('open-invite-drawer').addEventListener('click', () => toggleDrawer('invite-drawer'));
+
+  document.querySelectorAll('[data-close-drawer]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.getAttribute('data-close-drawer'));
+      if (target) target.setAttribute('hidden', '');
+    });
+  });
+
+  // Create network preview
+  document.getElementById('create-net-btn').addEventListener('click', () => {
+    const input = document.getElementById('net-name');
+    const msg = document.getElementById('net-msg');
+    if (!input.value.trim()) {
+      msg.textContent = 'Enter a network name (1–100 characters).';
+      msg.className = 'err';
+      return;
+    }
+    msg.textContent = `Ready to POST {"name": "${input.value.trim()}"} to /api/v1/networks.`;
+    msg.className = 'ok';
+  });
+
+  // Conflict resolution preview
+  const conflictRibbon = document.getElementById('conflict-ribbon');
+  const conflictPill = document.getElementById('conflict-pill');
+  const conflictFeedback = document.getElementById('conflict-feedback');
+  const resetConflictBtn = document.getElementById('reset-conflict');
+  const paneMain = document.getElementById('pane-main');
+  const paneOther = document.getElementById('pane-other');
+
+  document.querySelectorAll('[data-resolve]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const choice = btn.getAttribute('data-resolve');
+      paneMain.classList.toggle('is-chosen', choice === 'main');
+      paneOther.classList.toggle('is-chosen', choice === 'other');
+      conflictRibbon.textContent = 'Resolved · v5 issued';
+      conflictPill.textContent = 'Resolved';
+      conflictPill.className = 'pill';
+      conflictFeedback.textContent = `Preview: POST /api/v1/networks/1/admin/conflicts/7/resolve {"keep": "${choice}"} → status "resolved", new_version 5.`;
+      resetConflictBtn.removeAttribute('hidden');
+    });
+  });
+
+  resetConflictBtn.addEventListener('click', () => {
+    paneMain.classList.remove('is-chosen');
+    paneOther.classList.remove('is-chosen');
+    conflictRibbon.textContent = '1 open conflict · admin';
+    conflictPill.textContent = 'Open';
+    conflictPill.className = 'pill alert';
+    conflictFeedback.textContent = 'Admin resolution emits a new ordinary edit (v5) so offline peers catch up cleanly.';
+    resetConflictBtn.setAttribute('hidden', '');
+  });
+
+  // Record validation preview (matches RecordIn: title + optional phone)
+  document.getElementById('save-record-btn').addEventListener('click', () => {
+    const title = document.getElementById('rec-title').value.trim();
+    const phone = document.getElementById('rec-phone').value.trim();
+    const titleMsg = document.getElementById('rec-title-msg');
+    const phoneMsg = document.getElementById('rec-phone-msg');
+    let ok = true;
+
+    if (!title || title.length > 200) {
+      titleMsg.textContent = 'Title must be 1 to 200 characters.';
+      titleMsg.className = 'err';
+      ok = false;
+    } else {
+      titleMsg.textContent = 'Valid title.';
+      titleMsg.className = 'ok';
+    }
+
+    if (phone && !/^\+?[0-9]{7,15}$/.test(phone)) {
+      phoneMsg.textContent = 'Must be 7 to 15 digits with optional leading +.';
+      phoneMsg.className = 'err';
+      ok = false;
+    } else {
+      phoneMsg.textContent = phone ? 'Will be Fernet-encrypted at rest.' : 'Optional field left blank.';
+      phoneMsg.className = ok ? 'ok' : '';
+    }
+  });
+
+  // Join & invite preview
+  document.getElementById('join-btn').addEventListener('click', () => {
+    const value = document.getElementById('tok').value.trim();
+    const tokMsg = document.getElementById('tok-msg');
+    if (!value) {
+      tokMsg.textContent = 'Enter an invite token first.';
+      tokMsg.className = 'err';
+      return;
+    }
+    tokMsg.textContent = `Format ready for POST /api/v1/networks/join.`;
+    tokMsg.className = 'ok';
+  });
+
+  document.getElementById('mint-btn').addEventListener('click', () => {
+    document.getElementById('gen-tok').value = 'Server-issued at POST /api/v1/networks/{id}/admin/invites';
+    const genMsg = document.getElementById('gen-msg');
+    genMsg.textContent = 'Token generation requires an authenticated admin session.';
+    genMsg.className = 'ok';
+  });
+
+  document.getElementById('logout-demo').addEventListener('click', () => {
+    document.getElementById('account-feedback').textContent = 'Preview: POST /api/v1/auth/logout clears the HttpOnly token cookie.';
+  });
+
+  document.getElementById('password-demo').addEventListener('click', () => {
+    document.getElementById('account-feedback').textContent = 'Preview: POST /api/v1/auth/change-password updates the bcrypt password hash.';
+  });
+
+  // Auth view tabs (/login and /register)
+  const tabLogin = document.getElementById('tab-login');
+  const tabRegister = document.getElementById('tab-register');
+  const panelLogin = document.getElementById('panel-login');
+  const panelRegister = document.getElementById('panel-register');
+
+  function selectAuthTab(which) {
+    const isLogin = which === 'login';
+    tabLogin.setAttribute('aria-selected', String(isLogin));
+    tabRegister.setAttribute('aria-selected', String(!isLogin));
+    if (isLogin) {
+      panelLogin.removeAttribute('hidden');
+      panelRegister.setAttribute('hidden', '');
+    } else {
+      panelRegister.removeAttribute('hidden');
+      panelLogin.setAttribute('hidden', '');
+    }
+  }
+
+  tabLogin.addEventListener('click', () => selectAuthTab('login'));
+  tabRegister.addEventListener('click', () => selectAuthTab('register'));
+
+  document.getElementById('login-preview-btn').addEventListener('click', () => {
+    const email = document.getElementById('login-email').value.trim();
+    const pass = document.getElementById('login-pass').value;
+    const emailMsg = document.getElementById('login-email-msg');
+    const passMsg = document.getElementById('login-pass-msg');
+    emailMsg.textContent = email.includes('@') ? '' : 'Enter a valid email address.';
+    emailMsg.className = email.includes('@') ? '' : 'err';
+    passMsg.textContent = pass ? '' : 'Password is required.';
+    passMsg.className = pass ? '' : 'err';
+    document.getElementById('login-status').textContent =
+      email.includes('@') && pass ? 'Ready for POST /api/v1/auth/login.' : '400 validation_error preview.';
+  });
+
+  document.getElementById('reg-preview-btn').addEventListener('click', () => {
+    const email = document.getElementById('reg-email').value.trim();
+    const pass = document.getElementById('reg-pass').value;
+    const phone = document.getElementById('reg-phone').value.trim();
+    const emailMsg = document.getElementById('reg-email-msg');
+    const passMsg = document.getElementById('reg-pass-msg');
+    const phoneMsg = document.getElementById('reg-phone-msg');
+    let valid = true;
+
+    if (!email.includes('@')) {
+      emailMsg.textContent = 'not a valid email address';
+      emailMsg.className = 'err';
+      valid = false;
+    } else {
+      emailMsg.textContent = '';
+      emailMsg.className = '';
+    }
+    if (pass.length < 12) {
+      passMsg.textContent = 'must be at least 12 characters';
+      passMsg.className = 'err';
+      valid = false;
+    } else {
+      passMsg.textContent = '';
+      passMsg.className = '';
+    }
+    if (phone && !/^\+?[0-9]{7,15}$/.test(phone)) {
+      phoneMsg.textContent = 'must be 7 to 15 digits with an optional leading +';
+      phoneMsg.className = 'err';
+      valid = false;
+    } else {
+      phoneMsg.textContent = '';
+      phoneMsg.className = '';
+    }
+    document.getElementById('reg-status').textContent =
+      valid ? 'Ready for POST /api/v1/auth/register.' : '400 validation_error preview.';
+  });
+
+  // Sync active nav star in both header and footer on scroll
+  const allNavLinks = document.querySelectorAll('header nav a, footer .fnav a');
+  const sections = ['home', 'networks', 'conflicts', 'records', 'account'].map(id => document.getElementById(id));
+
+  window.addEventListener('scroll', () => {
+    const position = window.scrollY + 180;
+    let current = 'home';
+    for (const section of sections) {
+      if (section && section.offsetTop <= position) current = section.id;
+    }
+    allNavLinks.forEach(link => {
+      if (link.getAttribute('href') === `#${current}`) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+  }, { passive: true });
+</script>
+</body>
+</html>
