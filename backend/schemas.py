@@ -90,6 +90,7 @@ class ResolveIn(BaseModel):
 class RecordIn(BaseModel):
     title: str = Field(max_length=200)
     phone: Optional[str] = None
+    description: Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("title")
     @classmethod
@@ -159,6 +160,7 @@ class RecordOut(BaseModel):
     id: int
     title: str
     phone: Optional[str]
+    description: Optional[str]
     created_at: str
 
 

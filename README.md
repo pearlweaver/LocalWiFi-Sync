@@ -5,6 +5,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 ## Status
 
 - Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
+- Phase 2 backend: the records API supports `title`, `phone`, and `description`. See the [laptop integration and VM2 setup guide](docs/VM2.md).
 - Sync nodes (discovery, manifests, transfer): in progress
 - Web frontend (Vue 3): planned
 - HTTPS and containerized deployment: planned

@@ -313,17 +313,20 @@ Record object:
   "id": 1,
   "title": "Form 1",
   "phone": "03001234567",
+  "description": "Notes from the lab",
   "created_at": "2026-11-29T10:00:00Z"
 }
 ```
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/records` | `title` (1 to 200 chars), `phone` (optional, 7 to 15 digits, optional leading `+`) | `201` record |
+| POST | `/records` | `title` (1 to 200 chars), `phone` (optional, 7 to 15 digits, optional leading `+`), `description` (optional, up to 1,000 chars) | `201` record |
 | GET | `/records` | none | `200` list of the caller's records |
 | GET | `/records/{id}` | none | `200` record, or `404` |
 | PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
 | DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
+
+Omitting `description` or sending `null` stores no description. On a PUT, this clears any previous description.
 
 ## Not in this contract
 

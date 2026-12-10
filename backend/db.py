@@ -1,5 +1,5 @@
 from typing import Iterator
-from sqlalchemy import create_engine
+from sqlalchemy import DDL, create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from backend.config import DATABASE_URL
 
@@ -22,4 +22,10 @@ def get_db() -> Iterator[Session]:
 
 def init_db() -> None:
     import backend.models
-    Base.metadata.create_all(engine)
+
+    with engine.begin() as connection:
+        Base.metadata.create_all(connection)
+        columns = inspect(connection).get_columns("records")
+        if not any(column["name"] == "description" for column in columns):
+            # Upgrade Phase 1 databases. Existing records keep a null description.
+            connection.execute(DDL("ALTER TABLE records ADD COLUMN IF NOT EXISTS description VARCHAR(1000)"))

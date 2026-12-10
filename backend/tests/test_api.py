@@ -301,17 +301,26 @@ def test_records_crud_and_isolation(login, make_client, db):
     a = login("a@example.com")
     b = login("b@example.com")
     assert make_client().get(f"{A}/records").status_code == 401
-    r = a.post(f"{A}/records", json={"title": "Form 1", "phone": "03001234567"})
+    r = a.post(f"{A}/records", json={"title": "Form 1", "phone": "03001234567", "description": "Lab record"})
     assert r.status_code == 201 and r.json()["phone"] == "03001234567"
+    assert r.json()["description"] == "Lab record"
     row = db.scalar(select(Record))
     assert "03001234567" not in row.phone_encrypted and decrypt_text(row.phone_encrypted) == "03001234567"
-    assert a.get(f"{A}/records").json()[0]["phone"] == "03001234567"
+    assert row.description == "Lab record"
+    assert a.get(f"{A}/records").json() == [r.json()]
+    assert a.get(f"{A}/records/1").json() == r.json()
     assert b.get(f"{A}/records").json() == []
     assert b.get(f"{A}/records/1").status_code == 404
     assert b.put(f"{A}/records/1", json={"title": "x"}).status_code == 404
     assert b.delete(f"{A}/records/1").status_code == 404
-    up = a.put(f"{A}/records/1", json={"title": "Form 1b"})
+    up = a.put(f"{A}/records/1", json={"title": "Form 1b", "description": "Revised during the lab"})
     assert up.status_code == 200 and up.json()["title"] == "Form 1b" and up.json()["phone"] is None
+    assert a.get(f"{A}/records/1").json()["description"] == "Revised during the lab"
+    assert a.put(f"{A}/records/1", json={"title": "Form 1c"}).json()["description"] is None
     assert a.delete(f"{A}/records/1").status_code == 200
     assert a.get(f"{A}/records/1").status_code == 404
     assert a.post(f"{A}/records", json={"title": "t", "phone": "abc"}).status_code == 400
+    invalid = a.post(f"{A}/records", json={"title": "Form 2", "description": "x" * 1001})
+    assert invalid.status_code == 400 and "description" in invalid.json()["fields"]
+    legacy_body = a.post(f"{A}/records", json={"title": "Form without description"})
+    assert legacy_body.status_code == 201 and legacy_body.json()["description"] is None

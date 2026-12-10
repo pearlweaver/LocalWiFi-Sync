@@ -1,0 +1,19 @@
+[Unit]
+Description=LocalWiFi-Sync API
+Wants=network-online.target
+After=network-online.target postgresql@16-main.service
+Requires=postgresql@16-main.service
+
+[Service]
+Type=exec
+User=localwifi
+Group=localwifi
+WorkingDirectory=/opt/localwifi-sync
+EnvironmentFile=/opt/localwifi-sync/.env
+ExecStartPre=/opt/localwifi-sync/.venv/bin/python -c "from backend.db import init_db; init_db()"
+ExecStart=/opt/localwifi-sync/.venv/bin/gunicorn backend.main:app --bind ${SERVER_IP}:8000 --workers 2 --worker-class uvicorn_worker.UvicornWorker --access-logfile -
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

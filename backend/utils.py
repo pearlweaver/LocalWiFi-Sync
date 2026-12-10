@@ -21,4 +21,10 @@ def user_out(user: User, memberships: Optional[list[Membership]] = None) -> dict
 
 def record_out(rec: Record) -> dict:
     phone: Optional[str] = decrypt_text(rec.phone_encrypted) if rec.phone_encrypted else None
-    return {"id": rec.id, "title": rec.title, "phone": phone, "created_at": iso(rec.created_at)}
+    return {
+        "id": rec.id,
+        "title": rec.title,
+        "phone": phone,
+        "description": rec.description,
+        "created_at": iso(rec.created_at),
+    }
