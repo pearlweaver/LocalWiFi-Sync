@@ -97,6 +97,7 @@ section {
   padding-top: 148px;
 }
 
+h1,
 h2 {
   font-family: var(--f-display);
   font-size: clamp(40px, 4.6vw, 54px);
