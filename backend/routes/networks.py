@@ -1,16 +1,54 @@
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.db import get_db
 from backend.deps import current_user
 from backend.errors import ApiError
-from backend.models import Invite, Membership, Network, User
-from backend.schemas import JoinIn, JoinOut, NetworkIn, NetworkOut
+from backend.models import Conflict, Invite, Membership, Network, User
+from backend.schemas import JoinIn, JoinOut, NetworkIn, NetworkListItem, NetworkOut
 from backend.security import hash_token
+from backend.utils import iso
 
 router = APIRouter(prefix="/networks", tags=["networks"])
+
+
+@router.get("", response_model=list[NetworkListItem])
+def list_networks(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
+    member_count = (
+        select(func.count())
+        .select_from(Membership)
+        .where(Membership.network_id == Network.id)
+        .correlate(Network)
+        .scalar_subquery()
+        .label("member_count")
+    )
+    open_conflicts = (
+        select(func.count())
+        .select_from(Conflict)
+        .where(Conflict.network_id == Network.id, Conflict.status == "open")
+        .correlate(Network)
+        .scalar_subquery()
+        .label("open_conflicts")
+    )
+    rows = db.execute(
+        select(Network.id, Network.name, Network.created_at, Membership.role, member_count, open_conflicts)
+        .join(Membership, Membership.network_id == Network.id)
+        .where(Membership.user_id == user.id)
+        .order_by(Network.id)
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "role": row.role,
+            "created_at": iso(row.created_at),
+            "member_count": row.member_count,
+            "open_conflicts": row.open_conflicts,
+        }
+        for row in rows
+    ]
 
 
 @router.post("", status_code=201, response_model=NetworkOut)

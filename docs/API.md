@@ -192,6 +192,27 @@ Errors: `400` if `new_password` is too short, `401` with `error: "invalid_creden
 
 ## Networks
 
+### GET /networks
+
+Lists the networks the caller belongs to. Requires a valid token.
+
+Response `200`, ordered by network id:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Home lab",
+    "role": "admin",
+    "created_at": "2026-11-29T10:00:00Z",
+    "member_count": 5,
+    "open_conflicts": 1
+  }
+]
+```
+
+Rules: `role` is the caller's membership role. `member_count` counts members of the network. `open_conflicts` counts conflicts with `status = "open"`. The response contains only the caller's memberships, and is `200` with `[]` when the caller has none. No token returns `401`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.

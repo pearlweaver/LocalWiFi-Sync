@@ -151,6 +151,7 @@ The full API contract, including request and response fields, error format, and 
 | POST | `/auth/logout` | Clear the JWT cookie |
 | GET | `/auth/me` | Current user and per-network roles |
 | POST | `/auth/change-password` | Change the password |
+| GET | `/networks` | List networks you belong to |
 | POST | `/networks` | Create a network; the caller becomes admin |
 | POST | `/networks/join` | Join with an invite token |
 | POST | `/networks/{network_id}/admin/invites` | Create a single-use invite token (admin only) |

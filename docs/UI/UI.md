@@ -181,10 +181,7 @@ Never use color alone to carry a state.
 | Conflict list | `GET /networks/{id}/admin/conflicts` | `403` for non-admins. |
 | Resolve buttons | `POST /networks/{id}/admin/conflicts/{cid}/resolve` | Body is `{"keep": "main"}` or `{"keep": "other"}`. |
 
-One API gap remains to settle before building the Networks grid:
-
-- `GET /auth/me` already returns `memberships` (`network_id` and `role`), so the UI already knows which networks the user admins.
-- The Networks grid still needs `GET /networks` to list each network's `name` and `created_at`. It is not in `docs/API.md` yet.
+`GET /auth/me` returns `memberships` (`network_id` and `role`), and `GET /networks` now returns each network's name, creation date, the caller's role, and the member and open-conflict counts for the Networks grid.
 
 The peer list and file list are not in the API contract, so the hero's live peer count and the activity panel stay as clean static placeholders until the sync engine exists.
 

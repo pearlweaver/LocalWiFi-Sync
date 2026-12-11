@@ -131,6 +131,15 @@ class NetworkOut(BaseModel):
     role: str
 
 
+class NetworkListItem(BaseModel):
+    id: int
+    name: str
+    role: str
+    created_at: str
+    member_count: int
+    open_conflicts: int
+
+
 class JoinOut(BaseModel):
     network_id: int
     role: str
