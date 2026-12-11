@@ -109,12 +109,9 @@ Response `201`:
 {
   "id": 1,
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z",
-  "memberships": []
+  "created_at": "2026-11-29T10:00:00Z"
 }
 ```
-
-A new account has no network memberships yet.
 
 Errors: `400` for invalid input, `400` with `error: "email_taken"` if the email exists.
 
@@ -157,15 +154,11 @@ Response `200`:
 {
   "id": 1,
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z",
-  "memberships": [
-    {"network_id": 1, "role": "admin"},
-    {"network_id": 2, "role": "user"}
-  ]
+  "created_at": "2026-11-29T10:00:00Z"
 }
 ```
 
-Roles are per network, so `memberships` lists the user's role in every network they belong to. It is an empty list when the user belongs to no network. `GET /auth/me` looks up the memberships on every request, so a removed member is reflected immediately.
+Roles are per network, so this response does not include a role. Network memberships are returned by `GET /networks`, which is not in this version of the contract.
 
 ### POST /auth/change-password
 
@@ -296,9 +289,11 @@ Response `200`:
   "id": 7,
   "status": "resolved",
   "file_path": "notes.txt",
-  "new_version": 5
+  "new_version": 6
 }
 ```
+
+`new_version` is the file's current version plus one. In the example above, both edits started from version 4 and produced version 5, so the admin's resolution is version 6.
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
 
@@ -324,6 +319,16 @@ Record object:
 | GET | `/records/{id}` | none | `200` record, or `404` |
 | PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
 | DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
+
+## Empty and error responses
+
+These rules decide which screen the client shows.
+
+- List routes (`GET /records` and `GET /networks/{network_id}/admin/conflicts`) return `200` with `[]` when there is nothing to show. They never return `404`, so an empty list is the empty state.
+- `401` sends the user to the login page. `403` shows the forbidden page. `404` means the requested id does not exist in the caller's scope.
+- A `400` response carries `error` and `message`, and validation errors also carry `fields`. Show each field's message under its input.
+- A `500` response, a dropped connection, or a rejected `fetch` is the error state, with a retry button. The body of a `500` response never includes internal details.
+- While a request is in flight, show the loading state. Do not treat a slow response as an error until the request fails.
 
 ## Not in this contract
 

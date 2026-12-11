@@ -41,14 +41,14 @@
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html { scroll-behavior: smooth; overflow-x: clip; }
+html { scroll-behavior: smooth; overflow-x: clip; scroll-padding-top: 96px; }
 
 body {
   font-family: var(--f-body);
   color: var(--text-primary);
   background-color: var(--bg-canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cpath d='M48 0L96 48L48 96L0 48Z' fill='none' stroke='%23000000' stroke-opacity='0.042' stroke-width='0.9'/%3E%3Cpath d='M48 41.5L49.4 46.6L54.5 48L49.4 49.4L48 54.5L46.6 49.4L41.5 48L46.6 46.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 -6.5L1.4 -1.4L6.5 0L1.4 1.4L0 6.5L-1.4 1.4L-6.5 0L-1.4 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 -6.5L97.4 -1.4L102.5 0L97.4 1.4L96 6.5L94.6 1.4L89.5 0L94.6 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 89.5L1.4 94.6L6.5 96L1.4 97.4L0 102.5L-1.4 97.4L-6.5 96L-1.4 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 89.5L97.4 94.6L102.5 96L97.4 97.4L96 102.5L94.6 97.4L89.5 96L94.6 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3C/svg%3E");
-  background-size: 96px 96px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cpath d='M48 0L96 48L48 96L0 48Z' fill='none' stroke='%23000000' stroke-opacity='0.042' stroke-width='0.9'/%3E%3Cpath d='M48 41.5L49.4 46.6L54.5 48L49.4 49.4L48 54.5L46.6 49.4L41.5 48L46.6 46.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 -6.5L1.4 -1.4L6.5 0L1.4 1.4L0 6.5L-1.4 1.4L-6.5 0L-1.4 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 -6.5L97.4 -1.4L102.5 0L97.4 1.4L96 6.5L94.6 1.4L89.5 0L94.6 -1.4Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M0 89.5L1.4 94.6L6.5 96L1.4 97.4L0 102.5L-1.4 97.4L-6.5 96L-1.4 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3Cpath d='M96 89.5L97.4 94.6L102.5 96L97.4 97.4L96 102.5L94.6 97.4L89.5 96L94.6 94.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3C/svg%3E");
+  background-size: 160px 160px, 96px 96px;
   line-height: 1.6;
   font-variant-numeric: tabular-nums;
   overflow-x: clip;
@@ -58,6 +58,7 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 code { font-family: var(--f-mono); font-size: 0.9em; color: var(--text-display); }
 :focus-visible { outline: 2px dotted var(--magenta); outline-offset: 3px; }
+main[tabindex="-1"]:focus, section[tabindex="-1"]:focus, .split[tabindex="-1"]:focus { outline: none; }
 
 main { position: relative; }
 
@@ -206,10 +207,10 @@ h2 {
   align-items: center;
   margin-left: 16px;
   vertical-align: middle;
-  font: 600 11px/1 var(--f-body);
+  font: 700 12px/1 var(--f-body);
   color: #fff;
   letter-spacing: 0.04em;
-  background: var(--magenta);
+  background: var(--btn-to);
   padding: 9px 22px;
   clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%);
   position: relative;
@@ -345,13 +346,14 @@ h2 {
   pointer-events: none;
 }
 
-/* Tall editorial SVG hardware silhouettes anchored into the bottom fade */
+/* Hardware silhouettes: each SVG has its own viewBox at real proportions.
+   Size by width only (height: auto) so they are never stretched. */
 .panel-sil {
-  width: 82%;
+  width: 84%;
   max-width: 150px;
-  height: 82%;
+  height: auto;
   color: rgba(235, 238, 245, 0.24);
-  transform: translateY(14px);
+  transform: translateY(10px);
 }
 .panels > div:nth-child(4) .panel-sil { color: rgba(235, 238, 245, 0.19); }
 
@@ -660,9 +662,9 @@ h2 {
   outline-color: #B8BEC9;
 }
 .pill.alert {
-  background: var(--magenta);
+  background: var(--btn-to);font-weight: 700;font-size: 12px;
   color: #FFFFFF;
-  outline-color: var(--magenta);
+  outline-color: var(--btn-to);
 }
 .card h3 {
   font-size: 17px;
@@ -728,7 +730,7 @@ h2 {
   outline: 1px solid var(--text-primary);
   outline-offset: 1px;
 }
-.row h4 {
+.row h3 {
   font-weight: 600;
   font-size: 15px;
   margin-top: 9px;
@@ -740,7 +742,7 @@ h2 {
   font: 12px var(--f-mono);
   color: var(--text-muted);
 }
-.row:hover h4 { color: var(--magenta); }
+.row:hover h3 { color: var(--magenta); }
 
 /* PerforatedFrame thumbnail: dotted outer + hairline inner */
 .th {
@@ -1294,6 +1296,53 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
   .th { width: 76px; height: 54px; }
 }
 
+/* depth and texture */
+.btn-wrap { display: inline-flex; max-width: 100%; filter: drop-shadow(0 4px 10px rgba(20, 20, 30, 0.22)); transition: filter 0.2s ease; }
+.btn-wrap:hover { filter: drop-shadow(0 7px 14px rgba(20, 20, 30, 0.3)); }
+.conflict-pane .btn-wrap, .arch .btn-wrap { display: flex; width: 100%; }
+
+/* hero: stronger silhouettes, varied heights, mesh lines, readable chip */
+.panel-sil { color: rgba(235, 238, 245, 0.36); max-width: 170px; animation: drift 7s ease-in-out infinite; }
+.panels > div:nth-child(4) .panel-sil { color: rgba(235, 238, 245, 0.3); }
+.panels > div:nth-child(1) .panel-sil { width: 90%; }
+.panels > div:nth-child(2) .panel-sil { width: 100%; animation-delay: -1.4s; }
+.panels > div:nth-child(3) .panel-sil { width: 74%; animation-delay: -2.8s; }
+.panels > div:nth-child(4) .panel-sil { width: 88%; animation-delay: -4.2s; }
+.panels > div:nth-child(5) .panel-sil { width: 70%; animation-delay: -5.6s; }
+.panels > div:nth-child(6) .panel-sil { width: 86%; animation-delay: -0.7s; }
+.panels > div:nth-child(7) .panel-sil { width: 96%; animation-delay: -3.5s; }
+@keyframes drift { 0%, 100% { transform: translateY(10px); } 50% { transform: translateY(3px); } }
+.mesh { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.mesh-line { fill: none; stroke: rgba(40, 42, 52, 0.55); stroke-width: 1.3; stroke-dasharray: 2 5; stroke-linecap: round; }
+.mesh-dots circle { fill: #2A2C35; stroke: rgba(255, 255, 255, 0.55); stroke-width: 5; }
+.mesh-dots circle.hot { fill: #D81B60; stroke: rgba(216, 27, 96, 0.3); }
+.mesh-pulse { fill: none; stroke: #D81B60; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 9 91; stroke-dashoffset: 9; opacity: 0; }
+.mesh-pulse.run { animation: meshPulse 1.3s ease-out; }
+@keyframes meshPulse { 0% { stroke-dashoffset: 9; opacity: 1; } 90% { opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0; } }
+.emblem .sub-pill { background: rgba(20, 20, 24, 0.62); border-top-color: rgba(255, 255, 255, 0.5); border-bottom-color: rgba(255, 255, 255, 0.5); color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); }
+
+/* section reveal (class added by script, never under reduced motion) */
+.js-reveal .reveal { opacity: 0; transform: translateY(12px); transition: opacity 0.6s ease, transform 0.6s ease; }
+.js-reveal .reveal.in { opacity: 1; transform: none; }
+
+/* interface states */
+.state-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
+.state { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 260px; padding: 32px 24px; text-align: center; border: 5px dotted var(--slate); background: rgba(255, 255, 255, 0.55); }
+.state.error { border-color: var(--btn-to); }
+.state h3 { font-family: var(--f-display); font-size: 20px; letter-spacing: 0.03em; color: var(--text-display); }
+.state p { max-width: 30ch; font-size: 14px; color: var(--text-muted); }
+.state-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 2px dotted var(--slate); font: 700 18px var(--f-display); color: var(--text-display); }
+.state-ico.err { border-color: var(--btn-to); color: var(--btn-to); }
+.spinner { font-size: 30px; line-height: 1; color: var(--btn-to); animation: spin 1.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.skel-list { display: grid; gap: 10px; width: 100%; }
+.skel { display: block; height: 12px; outline: 1px dotted var(--slate); outline-offset: 2px; background: linear-gradient(90deg, #E6E8EE 25%, #F6F7FA 50%, #E6E8EE 75%) 0 0 / 200% 100%; animation: shimmer 1.5s linear infinite; }
+.skel.s2 { width: 78%; } .skel.s3 { width: 56%; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.state-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 900px) { .state-grid { grid-template-columns: 1fr; } }
+@media (max-width: 767px) { .mesh-line, .mesh-pulse { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; animation: none !important; }
 }
@@ -1378,55 +1427,65 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       <div class="hero-frame scalloped">
         <div class="panels" aria-hidden="true">
           <div>
-            <svg class="panel-sil" viewBox="0 0 140 340" preserveAspectRatio="xMidYMax meet">
-              <rect x="14" y="138" width="112" height="74" rx="5" fill="currentColor" />
-              <rect x="22" y="146" width="96" height="56" fill="#1C1D22" opacity="0.35" />
-              <polygon points="8,216 132,216 140,340 0,340" fill="currentColor" />
+            <svg class="panel-sil" viewBox="0 0 120 76">
+              <rect x="14" y="2" width="92" height="58" rx="4" fill="currentColor" />
+              <rect x="20" y="8" width="80" height="46" rx="1.5" fill="#1C1D22" opacity="0.35" />
+              <rect x="2" y="62" width="116" height="9" rx="3" fill="currentColor" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <rect x="14" y="64" width="92" height="162" rx="4" fill="currentColor" />
-              <rect x="24" y="76" width="72" height="134" fill="#1C1D22" opacity="0.32" />
-              <path d="M46 226h28v32h22v82H24v-82h22z" fill="currentColor" />
+            <svg class="panel-sil" viewBox="0 0 120 106">
+              <rect x="8" y="2" width="104" height="70" rx="5" fill="currentColor" />
+              <rect x="14" y="8" width="92" height="58" rx="1.5" fill="#1C1D22" opacity="0.32" />
+              <rect x="53" y="72" width="14" height="22" fill="currentColor" />
+              <rect x="34" y="94" width="52" height="8" rx="4" fill="currentColor" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <rect x="30" y="90" width="60" height="250" rx="12" fill="currentColor" />
-              <rect x="38" y="112" width="44" height="186" rx="4" fill="#1C1D22" opacity="0.32" />
-              <rect x="52" y="98" width="16" height="4" rx="2" fill="#1C1D22" opacity="0.45" />
+            <svg class="panel-sil" viewBox="0 0 120 96">
+              <rect x="38" y="2" width="44" height="92" rx="9" fill="currentColor" />
+              <rect x="43" y="11" width="34" height="74" rx="3" fill="#1C1D22" opacity="0.32" />
+              <rect x="53" y="5" width="14" height="3" rx="1.5" fill="#1C1D22" opacity="0.45" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <rect x="16" y="76" width="88" height="264" rx="8" fill="currentColor" />
-              <rect x="26" y="96" width="68" height="214" rx="2" fill="#1C1D22" opacity="0.32" />
+            <svg class="panel-sil" viewBox="0 0 120 104">
+              <rect x="22" y="2" width="76" height="100" rx="7" fill="currentColor" />
+              <rect x="28" y="9" width="64" height="86" rx="2" fill="#1C1D22" opacity="0.32" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <rect x="20" y="54" width="80" height="286" rx="4" fill="currentColor" />
-              <path d="M30 82h60v10H30zm0 36h60v10H30zm0 36h60v10H30zm0 36h60v10H30z" fill="#1C1D22" opacity="0.35" />
+            <svg class="panel-sil" viewBox="0 0 120 120">
+              <rect x="28" y="2" width="64" height="116" rx="3" fill="currentColor" />
+              <path d="M36 14h48v10H36zm0 24h48v10H36zm0 24h48v10H36zm0 24h48v10H36z" fill="#1C1D22" opacity="0.35" />
+              <circle cx="78" cy="106" r="3" fill="#FFFFFF" opacity="0.5" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <path d="M16 142h88v198H16z" fill="currentColor" />
-              <circle cx="82" cy="176" r="6" fill="#FFFFFF" opacity="0.55" />
-              <path d="M28 214h64v6H28zm0 20h64v6H28z" fill="#1C1D22" opacity="0.3" />
+            <svg class="panel-sil" viewBox="0 0 120 68">
+              <rect x="22" y="2" width="76" height="64" rx="5" fill="currentColor" />
+              <rect x="30" y="10" width="60" height="18" rx="2" fill="#1C1D22" opacity="0.3" />
+              <rect x="30" y="34" width="60" height="18" rx="2" fill="#1C1D22" opacity="0.3" />
+              <circle cx="86" cy="59" r="2.5" fill="#FFFFFF" opacity="0.55" />
             </svg>
           </div>
           <div>
-            <svg class="panel-sil" viewBox="0 0 120 340" preserveAspectRatio="xMidYMax meet">
-              <path d="M30 84l8 90h-8l-8-90zm56 0l-8 90h8l8-90z" fill="currentColor" />
-              <rect x="12" y="172" width="96" height="168" rx="6" fill="currentColor" />
-              <path d="M26 204h68v8H26z" fill="#1C1D22" opacity="0.35" />
+            <svg class="panel-sil" viewBox="0 0 120 62">
+              <rect x="22" y="2" width="5" height="38" rx="2.5" transform="rotate(-8 24.5 40)" fill="currentColor" />
+              <rect x="93" y="2" width="5" height="38" rx="2.5" transform="rotate(8 95.5 40)" fill="currentColor" />
+              <rect x="10" y="38" width="100" height="22" rx="5" fill="currentColor" />
+              <circle cx="96" cy="49" r="2.5" fill="#FFFFFF" opacity="0.55" />
+              <path d="M22 46h40v6H22z" fill="#1C1D22" opacity="0.3" />
             </svg>
           </div>
         </div>
 
         <div class="fade"></div>
+        <svg class="mesh" aria-hidden="true">
+          <path class="mesh-line" />
+          <path class="mesh-pulse" pathLength="100" />
+          <g class="mesh-dots"></g>
+        </svg>
         <div class="chain-h c1" aria-hidden="true"></div>
 
         <div class="emblem">
@@ -1456,7 +1515,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     </div>
 
     <div class="hero-bar">
-      <p class="tagline" aria-label="5 online peers syncing on one local network">
+      <p class="tagline">
         <span class="peer-num">5</span>
         <span>online peers syncing on one local network</span>
       </p>
@@ -1565,7 +1624,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       </div>
 
       <p class="center" style="margin-top: 56px;">
-        <button class="btn scalloped" id="open-create-network" type="button">Create network <i aria-hidden="true">+</i></button>
+        <span class="btn-wrap"><button class="btn scalloped" id="open-create-network" type="button" aria-expanded="false" aria-controls="network-drawer">Create network <i aria-hidden="true">+</i></button></span>
       </p>
 
       <div class="drawer" id="network-drawer" hidden>
@@ -1576,10 +1635,10 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <div class="drawer-row">
           <div class="field">
             <label for="net-name">Network name</label>
-            <input id="net-name" type="text" placeholder="e.g. Home lab">
+            <input id="net-name" aria-describedby="net-msg" type="text" placeholder="e.g. Home lab">
             <small id="net-msg" role="status" aria-live="polite">Creator is assigned the admin role automatically.</small>
           </div>
-          <button class="btn scalloped" id="create-net-btn" type="button">Create <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="create-net-btn" type="button">Create <i aria-hidden="true">→</i></button></span>
         </div>
       </div>
     </div>
@@ -1616,7 +1675,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
               Meeting order: socket test 1-4 verified on 192.168.1.5:9000.
             </div>
           </div>
-          <button class="btn scalloped" type="button" data-resolve="main">Keep main <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" type="button" data-resolve="main">Keep main <i aria-hidden="true">→</i></button></span>
         </div>
 
         <div class="conflict-pane" id="pane-other">
@@ -1634,12 +1693,12 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
               Updated firewall notes: allow TCP 9000 and UDP 9001 on LAN.
             </div>
           </div>
-          <button class="btn scalloped" type="button" data-resolve="other">Keep other <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" type="button" data-resolve="other">Keep other <i aria-hidden="true">→</i></button></span>
         </div>
       </div>
 
       <div class="conflict-status-row">
-        <span id="conflict-feedback" role="status" aria-live="polite">Admin resolution emits a new ordinary edit (v5) so offline peers catch up cleanly.</span>
+        <span id="conflict-feedback" role="status" aria-live="polite">Admin resolution emits a new ordinary edit (v6) so offline peers catch up cleanly.</span>
         <button class="btn-ghost" id="reset-conflict" type="button" hidden>Reset preview</button>
       </div>
     </div>
@@ -1650,14 +1709,14 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     <div class="silver">
       <h2><span class="cap">R</span>ECORDS</h2>
       <span class="ribbon" style="margin: 0;">Encrypted records</span>
-      <button class="btn scalloped" id="open-record-drawer" type="button">Add record <i aria-hidden="true">+</i></button>
+      <span class="btn-wrap"><button class="btn scalloped" id="open-record-drawer" type="button" aria-expanded="false" aria-controls="record-drawer">Add record <i aria-hidden="true">+</i></button></span>
     </div>
 
     <div class="rows">
       <a class="row" href="#records">
         <div>
           <span class="date">2026.12.10</span>
-          <h4>Lab coordinator — primary host station</h4>
+          <h3>Lab coordinator — primary host station</h3>
           <p class="row-sub">Phone: +1 ••• ••• 4567 (Fernet encrypted at rest)</p>
         </div>
         <span class="th"><span>FERNET</span><small>#01</small></span>
@@ -1665,7 +1724,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       <a class="row" href="#records">
         <div>
           <span class="date">2026.12.09</span>
-          <h4>Backup node — Windows LAN client</h4>
+          <h3>Backup node — Windows LAN client</h3>
           <p class="row-sub">Phone: +1 ••• ••• 8910 (Fernet encrypted at rest)</p>
         </div>
         <span class="th"><span>FERNET</span><small>#02</small></span>
@@ -1673,7 +1732,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       <a class="row" href="#records">
         <div>
           <span class="date">2026.12.08</span>
-          <h4>Hotspot relay — field test profile</h4>
+          <h3>Hotspot relay — field test profile</h3>
           <p class="row-sub">Phone: not provided</p>
         </div>
         <span class="th"><span>RECORD</span><small>#03</small></span>
@@ -1691,21 +1750,47 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <div class="drawer-fields-2">
           <div class="field">
             <label for="rec-title">Title (1–200 chars)</label>
-            <input id="rec-title" type="text" placeholder="e.g. Lab coordinator">
-            <small id="rec-title-msg"></small>
+            <input id="rec-title" aria-describedby="rec-title-msg" type="text" placeholder="e.g. Lab coordinator">
+            <small id="rec-title-msg" role="status" aria-live="polite"></small>
           </div>
           <div class="field">
             <label for="rec-phone">Phone (optional, Fernet encrypted)</label>
-            <input id="rec-phone" type="text" placeholder="e.g. +15551234567">
-            <small id="rec-phone-msg"></small>
+            <input id="rec-phone" aria-describedby="rec-phone-msg" type="text" placeholder="e.g. +15551234567">
+            <small id="rec-phone-msg" role="status" aria-live="polite"></small>
           </div>
         </div>
-        <button class="btn scalloped" id="save-record-btn" type="button">Save record <i aria-hidden="true">→</i></button>
+        <span class="btn-wrap"><button class="btn scalloped" id="save-record-btn" type="button">Save record <i aria-hidden="true">→</i></button></span>
       </div>
     </div>
   </div>
 
   <!-- ACCOUNT + CLEAN ARCHED UTILITY CARDS -->
+  <section id="states" aria-labelledby="states-title">
+    <div class="wrap">
+      <div class="head-row"><h2 id="states-title"><span class="cap">S</span>TATES</h2><span class="ribbon">Loading · empty · error</span></div>
+      <div class="state-grid">
+        <div class="state" role="status" aria-busy="true">
+          <span class="spinner" aria-hidden="true">✦</span>
+          <h3>Loading records</h3>
+          <div class="skel-list" aria-hidden="true"><span class="skel"></span><span class="skel s2"></span><span class="skel s3"></span></div>
+          <span class="state-sr">Loading records, please wait.</span>
+        </div>
+        <div class="state">
+          <span class="state-ico" aria-hidden="true">✦</span>
+          <h3>No records yet</h3>
+          <p>Saved records appear here, newest first.</p>
+          <span class="btn-wrap"><button class="btn scalloped" type="button">Add record <i aria-hidden="true">+</i></button></span>
+        </div>
+        <div class="state error" role="alert">
+          <span class="state-ico err" aria-hidden="true">!</span>
+          <h3>Couldn’t load records</h3>
+          <p>The server did not answer. Check that the backend is running, then try again.</p>
+          <span class="btn-wrap"><button class="btn scalloped" type="button">Try again <i aria-hidden="true">→</i></button></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="account">
     <div class="wrap">
       <div class="acct-top">
@@ -1742,7 +1827,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
             <h3>Join a network</h3>
             <p>Use a single-use invite token from an admin. Tokens expire after 24 hours.</p>
           </div>
-          <button class="btn scalloped" id="open-join-drawer" type="button">Join network <i aria-hidden="true">+</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="open-join-drawer" type="button" aria-expanded="false" aria-controls="join-drawer">Join network <i aria-hidden="true">+</i></button></span>
         </div>
 
         <div class="arch">
@@ -1751,7 +1836,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
             <h3>Invite someone</h3>
             <p>Admins issue a one-time token for a peer. Share it directly on the local network.</p>
           </div>
-          <button class="btn scalloped" id="open-invite-drawer" type="button">Create token <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="open-invite-drawer" type="button" aria-expanded="false" aria-controls="invite-drawer">Create token <i aria-hidden="true">→</i></button></span>
         </div>
       </div>
 
@@ -1764,10 +1849,10 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <div class="drawer-row">
           <div class="field">
             <label for="tok">Invite token</label>
-            <input id="tok" type="text" placeholder="e.g. LWS-8942-XK9">
+            <input id="tok" aria-describedby="tok-msg" type="text" placeholder="e.g. kJ8x2Vq0L7mPzR3tYb9WcN4aHdFeOsGu5UiXrTqKyAw">
             <small id="tok-msg" role="status" aria-live="polite">Paste a single-use invite token issued by an admin.</small>
           </div>
-          <button class="btn scalloped" id="join-btn" type="button">Submit token <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="join-btn" type="button">Submit token <i aria-hidden="true">→</i></button></span>
         </div>
       </div>
 
@@ -1782,7 +1867,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
             <input id="gen-tok" type="text" readonly value="Click Generate to issue a single-use token">
             <small id="gen-msg" role="status" aria-live="polite">Valid for 24 hours, single use.</small>
           </div>
-          <button class="btn scalloped" id="mint-btn" type="button">Generate <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="mint-btn" type="button">Generate <i aria-hidden="true">→</i></button></span>
         </div>
       </div>
     </div>
@@ -1795,8 +1880,8 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <h2><span class="cap">A</span>UTHENTICATION</h2>
         <span class="ribbon">Phase 2 routes</span>
         <div class="auth-tabs" role="tablist" aria-label="Auth view preview">
-          <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="panel-login">Login (/login)</button>
-          <button type="button" role="tab" id="tab-register" aria-selected="false" aria-controls="panel-register">Register (/register)</button>
+          <button type="button" role="tab" id="tab-login" tabindex="0" aria-selected="true" aria-controls="panel-login">Login (/login)</button>
+          <button type="button" role="tab" id="tab-register" tabindex="-1" aria-selected="false" aria-controls="panel-register">Register (/register)</button>
         </div>
       </div>
 
@@ -1806,17 +1891,17 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <div class="auth-fields">
           <div class="field">
             <label for="login-email">Email</label>
-            <input id="login-email" type="email" placeholder="alice@example.com">
-            <small id="login-email-msg"></small>
+            <input id="login-email" aria-describedby="login-email-msg" type="email" placeholder="alice@example.com">
+            <small id="login-email-msg" role="status" aria-live="polite"></small>
           </div>
           <div class="field">
             <label for="login-pass">Password</label>
-            <input id="login-pass" type="password" placeholder="At least 12 characters">
-            <small id="login-pass-msg"></small>
+            <input id="login-pass" aria-describedby="login-pass-msg" type="password" placeholder="At least 12 characters">
+            <small id="login-pass-msg" role="status" aria-live="polite"></small>
           </div>
         </div>
         <div class="auth-actions">
-          <button class="btn scalloped" id="login-preview-btn" type="button">Log in <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="login-preview-btn" type="button">Log in <i aria-hidden="true">→</i></button></span>
           <span id="login-status" style="font-size: 12px; color: var(--text-muted);" role="status" aria-live="polite"></span>
         </div>
       </div>
@@ -1827,22 +1912,22 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
         <div class="auth-fields">
           <div class="field">
             <label for="reg-email">Email</label>
-            <input id="reg-email" type="email" placeholder="alice@example.com">
-            <small id="reg-email-msg"></small>
+            <input id="reg-email" aria-describedby="reg-email-msg" type="email" placeholder="alice@example.com">
+            <small id="reg-email-msg" role="status" aria-live="polite"></small>
           </div>
           <div class="field">
             <label for="reg-pass">Password (min 12 chars)</label>
-            <input id="reg-pass" type="password" placeholder="••••••••••••">
-            <small id="reg-pass-msg"></small>
+            <input id="reg-pass" aria-describedby="reg-pass-msg" type="password" placeholder="••••••••••••">
+            <small id="reg-pass-msg" role="status" aria-live="polite"></small>
           </div>
           <div class="field">
             <label for="reg-phone">Phone (optional, Fernet encrypted)</label>
-            <input id="reg-phone" type="text" placeholder="+15551234567">
-            <small id="reg-phone-msg"></small>
+            <input id="reg-phone" aria-describedby="reg-phone-msg" type="text" placeholder="+15551234567">
+            <small id="reg-phone-msg" role="status" aria-live="polite"></small>
           </div>
         </div>
         <div class="auth-actions">
-          <button class="btn scalloped" id="reg-preview-btn" type="button">Register <i aria-hidden="true">→</i></button>
+          <span class="btn-wrap"><button class="btn scalloped" id="reg-preview-btn" type="button">Register <i aria-hidden="true">→</i></button></span>
           <span id="reg-status" style="font-size: 12px; color: var(--text-muted);" role="status" aria-live="polite"></span>
         </div>
       </div>
@@ -1891,7 +1976,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       <div>MIT License · LocalWiFi-Sync</div>
       <div class="f2-links">
         <a href="https://github.com/pearlweaver/LocalWiFi-Sync" target="_blank" rel="noreferrer">GitHub Repository</a>
-        <a href="/docs">API Documentation</a>
+        <a href="https://github.com/pearlweaver/LocalWiFi-Sync/blob/main/docs/API.md" target="_blank" rel="noreferrer">API Documentation</a>
       </div>
     </div>
   </div>
@@ -1917,10 +2002,11 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     return new Date().toTimeString().slice(0, 8);
   }
 
-  let paused = false;
+  let paused = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let eventIdx = 0;
 
   function appendLogRow(evt) {
+    pulseMesh();
     const row = document.createElement('div');
     row.className = evt.conflict ? 'log-row is-conflict' : 'log-row';
     const fields = [
@@ -1945,24 +2031,34 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     eventIdx++;
   }, 3200);
 
-  toggleBtn.addEventListener('click', () => {
-    paused = !paused;
+  function renderStream() {
     toggleBtn.setAttribute('aria-pressed', String(paused));
     streamLabel.textContent = paused ? 'LAY' : 'AUSE';
     streamIcon.textContent = paused ? '▶' : '❚❚';
     streamStatus.textContent = paused ? '❚❚ PAUSED' : 'ACTIVE STREAM';
+  }
+  renderStream();
+
+  toggleBtn.addEventListener('click', () => {
+    paused = !paused;
+    renderStream();
   });
 
   // Inline drawers
   function toggleDrawer(id) {
     const drawer = document.getElementById(id);
     if (!drawer) return;
+    const opener = document.querySelector(`[aria-controls="${id}"]`);
     const isHidden = drawer.hasAttribute('hidden');
     if (isHidden) {
       drawer.removeAttribute('hidden');
+      if (opener) opener.setAttribute('aria-expanded', 'true');
       drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      const first = drawer.querySelector('input:not([readonly]), button');
+      if (first) first.focus({ preventScroll: true });
     } else {
       drawer.setAttribute('hidden', '');
+      if (opener) { opener.setAttribute('aria-expanded', 'false'); opener.focus(); }
     }
   }
 
@@ -1974,7 +2070,11 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
   document.querySelectorAll('[data-close-drawer]').forEach(btn => {
     btn.addEventListener('click', () => {
       const target = document.getElementById(btn.getAttribute('data-close-drawer'));
-      if (target) target.setAttribute('hidden', '');
+      if (target) {
+        target.setAttribute('hidden', '');
+        const opener = document.querySelector(`[aria-controls="${target.id}"]`);
+        if (opener) { opener.setAttribute('aria-expanded', 'false'); opener.focus(); }
+      }
     });
   });
 
@@ -2004,10 +2104,10 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       const choice = btn.getAttribute('data-resolve');
       paneMain.classList.toggle('is-chosen', choice === 'main');
       paneOther.classList.toggle('is-chosen', choice === 'other');
-      conflictRibbon.textContent = 'Resolved · v5 issued';
+      conflictRibbon.textContent = 'Resolved · v6 issued';
       conflictPill.textContent = 'Resolved';
       conflictPill.className = 'pill';
-      conflictFeedback.textContent = `Preview: POST /api/v1/networks/1/admin/conflicts/7/resolve {"keep": "${choice}"} → status "resolved", new_version 5.`;
+      conflictFeedback.textContent = `Preview: POST /api/v1/networks/1/admin/conflicts/7/resolve {"keep": "${choice}"} → status "resolved", new_version 6.`;
       resetConflictBtn.removeAttribute('hidden');
     });
   });
@@ -2018,7 +2118,7 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     conflictRibbon.textContent = '1 open conflict · admin';
     conflictPill.textContent = 'Open';
     conflictPill.className = 'pill alert';
-    conflictFeedback.textContent = 'Admin resolution emits a new ordinary edit (v5) so offline peers catch up cleanly.';
+    conflictFeedback.textContent = 'Admin resolution emits a new ordinary edit (v6) so offline peers catch up cleanly.';
     resetConflictBtn.setAttribute('hidden', '');
   });
 
@@ -2087,6 +2187,8 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     const isLogin = which === 'login';
     tabLogin.setAttribute('aria-selected', String(isLogin));
     tabRegister.setAttribute('aria-selected', String(!isLogin));
+    tabLogin.tabIndex = isLogin ? 0 : -1;
+    tabRegister.tabIndex = isLogin ? -1 : 0;
     if (isLogin) {
       panelLogin.removeAttribute('hidden');
       panelRegister.setAttribute('hidden', '');
@@ -2098,6 +2200,14 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
 
   tabLogin.addEventListener('click', () => selectAuthTab('login'));
   tabRegister.addEventListener('click', () => selectAuthTab('register'));
+
+  [tabLogin, tabRegister].forEach(tab => tab.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const next = (e.key === 'ArrowLeft' || e.key === 'Home') ? 'login' : 'register';
+    selectAuthTab(next);
+    (next === 'login' ? tabLogin : tabRegister).focus();
+  }));
 
   document.getElementById('login-preview-btn').addEventListener('click', () => {
     const email = document.getElementById('login-email').value.trim();
@@ -2129,8 +2239,9 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
       emailMsg.textContent = '';
       emailMsg.className = '';
     }
-    if (pass.length < 12) {
-      passMsg.textContent = 'must be at least 12 characters';
+    const passBytes = new TextEncoder().encode(pass).length;
+    if (pass.length < 12 || passBytes > 72) {
+      passMsg.textContent = pass.length < 12 ? 'must be at least 12 characters' : 'must be at most 72 bytes';
       passMsg.className = 'err';
       valid = false;
     } else {
@@ -2148,6 +2259,96 @@ footer .chain-h { position: relative; z-index: 1; margin-top: 6px; }
     document.getElementById('reg-status').textContent =
       valid ? 'Ready for POST /api/v1/auth/register.' : '400 validation_error preview.';
   });
+
+  // Smooth in-page navigation: eased, offset for the fixed header, instant under reduced motion
+  const reduceMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const rootEl = document.documentElement;
+  let scrollJob = 0;
+
+  ['wheel', 'touchstart', 'keydown'].forEach(evt => window.addEventListener(evt, () => {
+    scrollJob++;
+    rootEl.style.scrollBehavior = '';
+  }, { passive: true }));
+
+  function smoothScrollTo(y, duration) {
+    const start = window.scrollY;
+    const delta = y - start;
+    const job = ++scrollJob;
+    if (reduceMotionQuery.matches || Math.abs(delta) < 2) { window.scrollTo(0, y); return; }
+    const t0 = performance.now();
+    const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    rootEl.style.scrollBehavior = 'auto';
+    function step(now) {
+      if (job !== scrollJob) return;
+      const t = Math.min((now - t0) / duration, 1);
+      window.scrollTo(0, start + delta * ease(t));
+      if (t < 1) requestAnimationFrame(step);
+      else rootEl.style.scrollBehavior = '';
+    }
+    requestAnimationFrame(step);
+  }
+
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a[href^="#"]');
+    if (!link || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const id = link.getAttribute('href').slice(1);
+    const target = id ? document.getElementById(id) : null;
+    if (!target) return;
+    e.preventDefault();
+    const y = id === 'home' ? 0 : Math.max(0, target.getBoundingClientRect().top + window.scrollY - 96);
+    smoothScrollTo(y, 700);
+    history.replaceState(null, '', `#${id}`);
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+  });
+
+  // Hero mesh: dots and lines follow the real device positions; a pulse runs on each new log row
+  const meshEl = document.querySelector('.mesh');
+  let meshFrame = 0;
+  function drawMesh() {
+    if (!meshEl) return;
+    const box = meshEl.parentElement.getBoundingClientRect();
+    const pts = [...document.querySelectorAll('.panel-sil')]
+      .map(el => el.getBoundingClientRect())
+      .filter(r => r.width > 0)
+      .map(r => [r.left - box.left + r.width / 2, r.top - box.top - 18]);
+    meshEl.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+    const d = pts.map((pt, i) => `${i ? 'L' : 'M'}${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' ');
+    meshEl.querySelectorAll('path').forEach(path => path.setAttribute('d', d));
+    meshEl.querySelector('.mesh-dots').replaceChildren(...pts.map((pt, i) => {
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', pt[0]); c.setAttribute('cy', pt[1]); c.setAttribute('r', 4);
+      if (i % 2 === 1) c.setAttribute('class', 'hot');
+      return c;
+    }));
+  }
+  function pulseMesh() {
+    const pulse = document.querySelector('.mesh-pulse');
+    if (!pulse) return;
+    pulse.classList.remove('run');
+    void pulse.getBoundingClientRect();
+    pulse.classList.add('run');
+  }
+  drawMesh();
+  window.addEventListener('load', () => { drawMesh(); setTimeout(pulseMesh, 600); });
+  window.addEventListener('resize', () => { cancelAnimationFrame(meshFrame); meshFrame = requestAnimationFrame(drawMesh); });
+
+  // Section reveal: fade in with a 12px rise (skipped under reduced motion)
+  if (!reduceMotionQuery.matches && 'IntersectionObserver' in window) {
+    rootEl.classList.add('js-reveal');
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+    }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
+    document.querySelectorAll('main section, .split').forEach(el => { el.classList.add('reveal'); io.observe(el); });
+  }
+
+  function syncInvalid() {
+    document.querySelectorAll('.field small[id$="-msg"]').forEach(small => {
+      const input = document.querySelector(`[aria-describedby="${small.id}"]`);
+      if (input) input.setAttribute('aria-invalid', String(small.classList.contains('err')));
+    });
+  }
+  document.addEventListener('click', syncInvalid);
 
   // Sync active nav star in both header and footer on scroll
   const allNavLinks = document.querySelectorAll('header nav a, footer .fnav a');
