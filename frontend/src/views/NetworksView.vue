@@ -54,6 +54,7 @@ const requests = ref([]);
 const requestsState = ref("loading");
 const requestsError = ref("");
 const requestsTitle = ref(null);
+const deciding = ref(null);
 
 function folderBasename(path) {
   if (!path) return "";
@@ -247,6 +248,7 @@ async function loadRequests() {
 }
 
 async function decideRequest(request, approve) {
+  deciding.value = request.id;
   try {
     await apiRequest(`/networks/${requestsNetwork.value.id}/admin/requests/${request.id}`, {
       method: "POST",
@@ -257,6 +259,8 @@ async function decideRequest(request, approve) {
     if (handleAuthError(error)) return;
     requestsError.value = error instanceof ApiError ? error.message : "The server did not answer.";
     requestsState.value = "error";
+  } finally {
+    deciding.value = null;
   }
 }
 
@@ -495,6 +499,7 @@ onMounted(() => {
                   :id="`approve-request-${request.id}`"
                   class="btn-ghost"
                   type="button"
+                  :disabled="deciding === request.id"
                   :aria-label="`Approve ${request.user_name}`"
                   @click="decideRequest(request, true)"
                 >
@@ -504,6 +509,7 @@ onMounted(() => {
                   :id="`deny-request-${request.id}`"
                   class="btn-ghost"
                   type="button"
+                  :disabled="deciding === request.id"
                   :aria-label="`Deny ${request.user_name}`"
                   @click="decideRequest(request, false)"
                 >
