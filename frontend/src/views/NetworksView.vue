@@ -48,6 +48,13 @@ const joining = ref(false);
 const joinOpener = ref(null);
 const joinTokenInput = ref(null);
 
+const requestsOpen = ref(false);
+const requestsNetwork = ref(null);
+const requests = ref([]);
+const requestsState = ref("loading");
+const requestsError = ref("");
+const requestsTitle = ref(null);
+
 function folderBasename(path) {
   if (!path) return "";
   return path.replaceAll("\\", "/").replace(/\/+$/, "").split("/").pop();
@@ -211,6 +218,48 @@ async function submitJoin() {
   }
 }
 
+async function openRequests(network) {
+  requestsNetwork.value = network;
+  requestsOpen.value = true;
+  await loadRequests();
+  await nextTick();
+  requestsTitle.value?.focus();
+}
+
+async function closeRequests() {
+  const id = requestsNetwork.value?.id;
+  requestsOpen.value = false;
+  await nextTick();
+  if (id) document.getElementById(`manage-requests-${id}`)?.focus();
+}
+
+async function loadRequests() {
+  requestsState.value = "loading";
+  requestsError.value = "";
+  try {
+    requests.value = await apiRequest(`/networks/${requestsNetwork.value.id}/admin/requests`);
+    requestsState.value = requests.value.length ? "list" : "empty";
+  } catch (error) {
+    if (handleAuthError(error)) return;
+    requestsError.value = error instanceof ApiError ? error.message : "The server did not answer.";
+    requestsState.value = "error";
+  }
+}
+
+async function decideRequest(request, approve) {
+  try {
+    await apiRequest(`/networks/${requestsNetwork.value.id}/admin/requests/${request.id}`, {
+      method: "POST",
+      body: { approve },
+    });
+    await loadRequests();
+  } catch (error) {
+    if (handleAuthError(error)) return;
+    requestsError.value = error instanceof ApiError ? error.message : "The server did not answer.";
+    requestsState.value = "error";
+  }
+}
+
 onMounted(() => {
   loadNetworks();
   loadDiscover();
@@ -281,6 +330,17 @@ onMounted(() => {
             </div>
             <div class="network-card-actions">
               <StatusPill :tone="network.role === 'admin' ? 'gold' : 'muted'">{{ network.role }}</StatusPill>
+              <button
+                v-if="network.role === 'admin'"
+                :id="`manage-requests-${network.id}`"
+                class="btn-ghost"
+                type="button"
+                :aria-expanded="String(requestsOpen && requestsNetwork?.id === network.id)"
+                aria-controls="requests-drawer"
+                @click="openRequests(network)"
+              >
+                Requests
+              </button>
               <RouterLink
                 v-if="network.role === 'admin'"
                 class="btn-ghost"
@@ -400,6 +460,58 @@ onMounted(() => {
               </ScallopedButton>
             </div>
           </form>
+        </div>
+
+        <div v-show="requestsOpen" id="requests-drawer" class="drawer">
+          <div class="drawer-head">
+            <h2 ref="requestsTitle" tabindex="-1">Requests for {{ requestsNetwork?.name }}</h2>
+            <button class="btn-ghost" type="button" @click="closeRequests">Close</button>
+          </div>
+          <div v-if="requestsState === 'loading'">
+            <StatePanel state="loading" title="Loading requests" />
+          </div>
+          <div v-else-if="requestsState === 'error'">
+            <StatePanel
+              state="error"
+              title="Couldn’t load requests"
+              :message="requestsError"
+              action-label="Try again"
+              @action="loadRequests"
+            />
+          </div>
+          <div v-else-if="requestsState === 'empty'">
+            <StatePanel state="empty" title="No pending requests" message="New requests to join appear here for approval." />
+          </div>
+          <ul v-else class="request-list">
+            <li v-for="request in requests" :key="request.id" class="request-row">
+              <div>
+                <h3>{{ request.user_name }}</h3>
+                <p class="network-meta">
+                  {{ request.user_email }} · Folder: {{ request.folder }}
+                </p>
+              </div>
+              <div class="network-card-actions">
+                <button
+                  :id="`approve-request-${request.id}`"
+                  class="btn-ghost"
+                  type="button"
+                  :aria-label="`Approve ${request.user_name}`"
+                  @click="decideRequest(request, true)"
+                >
+                  Approve
+                </button>
+                <button
+                  :id="`deny-request-${request.id}`"
+                  class="btn-ghost"
+                  type="button"
+                  :aria-label="`Deny ${request.user_name}`"
+                  @click="decideRequest(request, false)"
+                >
+                  Deny
+                </button>
+              </div>
+            </li>
+          </ul>
         </div>
 
         <div v-show="createOpen" id="network-drawer" class="drawer">

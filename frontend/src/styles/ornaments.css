@@ -818,6 +818,28 @@ nav a:hover {
   flex: none;
   accent-color: var(--magenta);
 }
+.request-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0;
+}
+.request-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 18px 4px;
+  border-bottom: var(--rule);
+}
+.request-row:last-child {
+  border-bottom: 0;
+}
+.request-row h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
 
 .rings {
   display: flex;

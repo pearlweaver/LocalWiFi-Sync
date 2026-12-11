@@ -189,3 +189,48 @@ describe("NetworksView discovery and join", () => {
     expect(wrapper.text()).toContain("folder name must match the network folder");
   });
 });
+
+describe("NetworksView admin requests", () => {
+  const adminNetwork = {
+    id: 1,
+    name: "Home lab",
+    description: null,
+    folder: "/srv/SyncShare",
+    visible: true,
+    role: "admin",
+    member_count: 1,
+    open_conflicts: 0,
+  };
+
+  it("shows pending requests and approves one", async () => {
+    apiRequest.mockImplementation((path) => {
+      if (path === "/networks") return Promise.resolve([adminNetwork]);
+      if (path === "/networks/1/admin/requests") {
+        return Promise.resolve([
+          { id: 7, user_id: 2, user_name: "Joe", user_email: "joe@example.com", folder: "/home/joe/SyncShare", created_at: "2026-12-11T10:00:00Z" },
+        ]);
+      }
+      if (path === "/networks/1/admin/requests/7") return Promise.resolve({ id: 7, status: "approved" });
+      return Promise.resolve([]);
+    });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#manage-requests-1").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("Joe");
+    expect(wrapper.text()).toContain("/home/joe/SyncShare");
+    await wrapper.get("#approve-request-7").trigger("click");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/1/admin/requests/7", {
+      method: "POST",
+      body: { approve: true },
+    });
+  });
+
+  it("only shows the requests button to admins", async () => {
+    apiRequest.mockResolvedValue([{ ...adminNetwork, role: "user", member_count: 2 }]);
+    const wrapper = mountNetworks();
+    await flushPromises();
+    expect(wrapper.find("#manage-requests-1").exists()).toBe(false);
+  });
+});
