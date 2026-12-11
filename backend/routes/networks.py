@@ -33,7 +33,7 @@ def list_networks(user: User = Depends(current_user), db: Session = Depends(get_
         .label("open_conflicts")
     )
     rows = db.execute(
-        select(Network.id, Network.name, Network.created_at, Membership.role, member_count, open_conflicts)
+        select(Network.id, Network.name, Network.description, Network.folder, Network.visible, Network.created_at, Membership.role, member_count, open_conflicts)
         .join(Membership, Membership.network_id == Network.id)
         .where(Membership.user_id == user.id)
         .order_by(Network.id)
@@ -42,6 +42,9 @@ def list_networks(user: User = Depends(current_user), db: Session = Depends(get_
         {
             "id": row.id,
             "name": row.name,
+            "description": row.description,
+            "folder": row.folder,
+            "visible": row.visible,
             "role": row.role,
             "created_at": iso(row.created_at),
             "member_count": row.member_count,
@@ -53,12 +56,19 @@ def list_networks(user: User = Depends(current_user), db: Session = Depends(get_
 
 @router.post("", status_code=201, response_model=NetworkOut)
 def create_network(body: NetworkIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    net = Network(name=body.name)
+    net = Network(name=body.name, description=body.description, folder=body.folder, visible=body.visible)
     db.add(net)
     db.flush()
     db.add(Membership(network_id=net.id, user_id=user.id, role="admin"))
     db.commit()
-    return {"id": net.id, "name": net.name, "role": "admin"}
+    return {
+        "id": net.id,
+        "name": net.name,
+        "description": net.description,
+        "folder": net.folder,
+        "visible": net.visible,
+        "role": "admin",
+    }
 
 
 @router.post("/join", response_model=JoinOut)

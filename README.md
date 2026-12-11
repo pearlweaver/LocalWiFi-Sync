@@ -104,6 +104,14 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    ALTER TABLE users ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT '';
    ```
 
+   The networks table also gained columns:
+
+   ```sql
+   ALTER TABLE networks ADD COLUMN description VARCHAR(500);
+   ALTER TABLE networks ADD COLUMN folder VARCHAR(1024) NOT NULL DEFAULT '';
+   ALTER TABLE networks ADD COLUMN visible BOOLEAN NOT NULL DEFAULT TRUE;
+   ```
+
 3. Copy the example environment file and fill in real values:
 
    ```bash
