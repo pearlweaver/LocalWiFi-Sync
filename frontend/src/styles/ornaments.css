@@ -65,13 +65,13 @@ header > * {
   flex-direction: column;
 }
 .brand small {
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 .brand span {
-  font-size: 23px;
+  font-size: 26px;
   letter-spacing: 0.02em;
   color: var(--text-display);
 }
@@ -85,7 +85,7 @@ nav {
   gap: 26px;
   font-family: var(--f-display);
   font-weight: 700;
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: 0.06em;
 }
 nav a {
@@ -144,10 +144,10 @@ nav a:hover {
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  min-width: 240px;
-  height: 52px;
-  padding: 0 30px;
-  font: 700 15px var(--f-display);
+  min-width: 270px;
+  height: 58px;
+  padding: 0 34px;
+  font: 700 17px var(--f-display);
   letter-spacing: 0.06em;
   color: #fff;
   background: linear-gradient(90deg, var(--btn-from), var(--btn-to));
@@ -188,10 +188,10 @@ nav a:hover {
   background: transparent;
   color: var(--text-display);
   border: 1px solid var(--slate);
-  min-width: 160px;
-  height: 48px;
-  padding: 0 22px;
-  font: 700 14px var(--f-display);
+  min-width: 180px;
+  height: 52px;
+  padding: 0 24px;
+  font: 700 15px var(--f-display);
   letter-spacing: 0.05em;
   display: inline-flex;
   align-items: center;
@@ -434,11 +434,11 @@ nav a:hover {
 }
 
 .lead {
-  max-width: 740px;
+  max-width: 780px;
   margin: 0 auto 52px;
   text-align: center;
   font-weight: 700;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1.95;
   color: var(--text-primary);
 }
@@ -447,13 +447,13 @@ nav a:hover {
 .perf {
   border: 5px dotted var(--slate);
   background: var(--bg-media);
-  max-width: 860px;
+  max-width: 900px;
   margin: 0 auto;
   aspect-ratio: 21 / 9;
-  min-height: 260px;
+  min-height: 280px;
   position: relative;
   color: #d4d7df;
-  font: 14px/1.9 var(--f-mono);
+  font: 15px/1.9 var(--f-mono);
   padding: 28px 34px;
   overflow: hidden;
 }
@@ -483,7 +483,7 @@ nav a:hover {
   margin-bottom: 10px;
   padding-bottom: 8px;
   border-bottom: 1px dotted rgba(140, 146, 164, 0.35);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.45);
@@ -497,7 +497,7 @@ nav a:hover {
 }
 .log-row {
   display: grid;
-  grid-template-columns: 76px 116px 86px 1fr;
+  grid-template-columns: 84px 126px 94px 1fr;
   gap: 12px;
   align-items: baseline;
 }
@@ -533,7 +533,7 @@ nav a:hover {
   min-height: 44px;
   color: #fff;
   font-family: var(--f-display);
-  font-size: 21px;
+  font-size: 23px;
   letter-spacing: 0.05em;
   transition: opacity 0.2s;
 }
@@ -564,7 +564,7 @@ nav a:hover {
   display: inline-block;
   margin: 14px 0 8px 10px;
   padding: 3px 12px;
-  font: 600 11px var(--f-body);
+  font: 600 12px var(--f-body);
   color: var(--text-primary);
   background: var(--pill-gold);
   border-left: 3px double #fff;
@@ -635,7 +635,7 @@ nav a:hover {
   display: inline-block;
   background: var(--text-primary);
   color: #fff;
-  font: 500 12px var(--f-body);
+  font: 500 13px var(--f-body);
   padding: 2px 10px;
   border-left: 3px double #fff;
   border-right: 3px double #fff;
@@ -644,14 +644,14 @@ nav a:hover {
 }
 .row h3 {
   font-weight: 600;
-  font-size: 17px;
+  font-size: 19px;
   margin-top: 9px;
   line-height: 1.5;
   transition: color 0.2s;
 }
 .row-sub {
   margin-top: 4px;
-  font: 13px var(--f-mono);
+  font: 14px var(--f-mono);
   color: var(--text-muted);
 }
 .row:hover h3 {
@@ -670,7 +670,7 @@ nav a:hover {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font: 700 12px var(--f-mono);
+  font: 700 13px var(--f-mono);
   letter-spacing: 0.08em;
   color: var(--text-display);
   transition: transform 0.2s, border-color 0.2s;
@@ -703,7 +703,7 @@ nav a:hover {
 .acct-top p {
   margin-top: 18px;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 15px;
 }
 .acct-top p::before {
   content: "";
@@ -717,12 +717,12 @@ nav a:hover {
 }
 .acct-name {
   margin-top: 8px;
-  font: 700 20px var(--f-display);
+  font: 700 22px var(--f-display);
   letter-spacing: 0.02em;
 }
 .acct-created {
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-muted);
 }
 
@@ -745,7 +745,7 @@ nav a:hover {
   border-bottom: 0;
 }
 .membership-row h3 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
 }
 .membership-row .pill {
@@ -901,7 +901,7 @@ nav a:hover {
   margin-bottom: 18px;
 }
 .drawer-head h3 {
-  font: 700 18px var(--f-display);
+  font: 700 20px var(--f-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -923,7 +923,7 @@ nav a:hover {
 }
 .field label {
   display: block;
-  font: 600 12px var(--f-body);
+  font: 600 13px var(--f-body);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   margin-bottom: 6px;
@@ -931,9 +931,9 @@ nav a:hover {
 }
 .field input {
   width: 100%;
-  height: 48px;
-  padding: 0 14px;
-  font: 15px var(--f-mono);
+  height: 52px;
+  padding: 0 16px;
+  font: 16px var(--f-mono);
   border: 1px solid var(--slate);
   background: #fff;
 }
@@ -983,13 +983,13 @@ nav a:hover {
 }
 .auth-shell h1,
 .auth-shell h3 {
-  font: 700 24px var(--f-display);
+  font: 700 27px var(--f-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: 6px;
 }
 .auth-link {
-  font: 600 13.5px var(--f-body);
+  font: 600 15px var(--f-body);
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -999,7 +999,7 @@ nav a:hover {
 }
 .form-status {
   margin: 0 0 18px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--text-muted);
 }
@@ -1027,14 +1027,14 @@ nav a:hover {
 }
 .error-shell p {
   max-width: 44ch;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-muted);
 }
 .error-shell .btn {
   min-width: 200px;
 }
 .auth-shell .auth-note {
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-muted);
   margin-bottom: 22px;
 }
@@ -1153,7 +1153,7 @@ footer {
   display: block;
   min-height: 44px;
   text-align: center;
-  font: 700 17px var(--f-display);
+  font: 700 19px var(--f-display);
   letter-spacing: 0.05em;
   transition: color 0.2s;
 }
@@ -1182,7 +1182,7 @@ footer {
 .f2 {
   align-items: flex-end;
   padding-bottom: 34px;
-  font-size: 13px;
+  font-size: 14px;
   color: #9a9ea8;
 }
 .f2-links {
@@ -1313,13 +1313,13 @@ footer .chain-h {
 }
 .state h3 {
   font-family: var(--f-display);
-  font-size: 22px;
+  font-size: 25px;
   letter-spacing: 0.03em;
   color: var(--text-display);
 }
 .state p {
   max-width: 30ch;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--text-muted);
 }
 .state-ico {
