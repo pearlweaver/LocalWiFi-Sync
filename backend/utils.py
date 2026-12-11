@@ -10,6 +10,11 @@ def iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def folder_name(path: str) -> str:
+    cleaned = path.strip().replace("\\", "/").rstrip("/")
+    return cleaned.rsplit("/", 1)[-1]
+
+
 def user_out(user: User, memberships: Optional[list[Membership]] = None) -> dict:
     return {
         "id": user.id,

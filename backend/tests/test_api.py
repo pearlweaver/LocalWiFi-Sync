@@ -237,7 +237,7 @@ def test_network_create_and_admin_matrix(login, make_client, db):
     assert other.get(url).status_code == 403
     assert admin.get(url).status_code == 200 and admin.get(url).json() == []
     invite = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
-    assert other.post(f"{A}/networks/join", json={"token": invite}).json() == {"network_id": 1, "role": "user"}
+    assert other.post(f"{A}/networks/join", json={"token": invite, "folder": "/srv/sync"}).json() == {"network_id": 1, "role": "user"}
     assert other.get(url).status_code == 403
     assert other.get(url).json()["error"] == "admin_required"
     db.query(Membership).filter(Membership.user_id == 2).delete()
@@ -264,7 +264,7 @@ def test_networks_list_only_memberships_with_counts(login, make_client, db):
     admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
     admin.post(f"{A}/networks", json={"name": "Empty lab", "folder": "/srv/sync"})
     token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
-    member.post(f"{A}/networks/join", json={"token": token})
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
     seed_conflict(db)
     assert outsider.get(f"{A}/networks").json() == []
     rows = admin.get(f"{A}/networks").json()
@@ -276,6 +276,17 @@ def test_networks_list_only_memberships_with_counts(login, make_client, db):
     assert member.get(f"{A}/networks").json()[0]["role"] == "user"
 
 
+def test_join_requires_matching_folder_name(login):
+    admin = login("admin@example.com")
+    joiner = login("joiner@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/home/alice/SyncShare"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    bad = joiner.post(f"{A}/networks/join", json={"token": token, "folder": "/home/bob/Other"})
+    assert bad.status_code == 400 and bad.json()["error"] == "folder_mismatch"
+    ok = joiner.post(f"{A}/networks/join", json={"token": token, "folder": "D:\\Sync\\SyncShare\\"})
+    assert ok.status_code == 200 and ok.json() == {"network_id": 1, "role": "user"}
+
+
 def test_invite_rules(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")
@@ -285,14 +296,14 @@ def test_invite_rules(login, db):
     stored = db.scalar(select(Invite))
     assert stored.token_hash == hash_token(tok) and tok not in stored.token_hash
     assert u2.post(f"{A}/networks/1/admin/invites").status_code == 403
-    assert u2.post(f"{A}/networks/join", json={"token": tok}).status_code == 200
-    reuse = u3.post(f"{A}/networks/join", json={"token": tok})
+    assert u2.post(f"{A}/networks/join", json={"token": tok, "folder": "/srv/sync"}).status_code == 200
+    reuse = u3.post(f"{A}/networks/join", json={"token": tok, "folder": "/srv/sync"})
     assert reuse.status_code == 400 and reuse.json()["error"] == "invite_invalid"
-    assert u3.post(f"{A}/networks/join", json={"token": "unknown"}).json()["error"] == "invite_invalid"
+    assert u3.post(f"{A}/networks/join", json={"token": "unknown", "folder": "/srv/sync"}).json()["error"] == "invite_invalid"
     tok2 = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
-    dup = u2.post(f"{A}/networks/join", json={"token": tok2})
+    dup = u2.post(f"{A}/networks/join", json={"token": tok2, "folder": "/srv/sync"})
     assert dup.status_code == 400 and dup.json()["error"] == "already_member"
-    assert u3.post(f"{A}/networks/join", json={"token": tok2}).status_code == 200
+    assert u3.post(f"{A}/networks/join", json={"token": tok2, "folder": "/srv/sync"}).status_code == 200
 
 
 def test_invite_expiry(login, db):
@@ -303,7 +314,7 @@ def test_invite_expiry(login, db):
     inv = db.scalar(select(Invite))
     inv.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     db.commit()
-    r = u2.post(f"{A}/networks/join", json={"token": tok})
+    r = u2.post(f"{A}/networks/join", json={"token": tok, "folder": "/srv/sync"})
     assert r.status_code == 400 and r.json()["error"] == "invite_invalid"
 
 
@@ -351,7 +362,7 @@ def test_resolve_needs_admin(login, db):
     user = login("u@example.com")
     admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
-    user.post(f"{A}/networks/join", json={"token": tok})
+    user.post(f"{A}/networks/join", json={"token": tok, "folder": "/srv/sync"})
     seed_conflict(db)
     assert user.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "main"}).status_code == 403
 

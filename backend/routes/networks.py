@@ -9,7 +9,7 @@ from backend.errors import ApiError
 from backend.models import Conflict, Invite, Membership, Network, User
 from backend.schemas import JoinIn, JoinOut, NetworkIn, NetworkListItem, NetworkOut
 from backend.security import hash_token
-from backend.utils import iso
+from backend.utils import folder_name, iso
 
 router = APIRouter(prefix="/networks", tags=["networks"])
 
@@ -82,6 +82,9 @@ def join_network(body: JoinIn, user: User = Depends(current_user), db: Session =
     existing = db.scalar(select(Membership).where(Membership.network_id == invite.network_id, Membership.user_id == user.id))
     if existing is not None:
         raise ApiError(400, "already_member", "already a member of this network")
+    net = db.get(Network, invite.network_id)
+    if net is None or folder_name(body.folder) != folder_name(net.folder):
+        raise ApiError(400, "folder_mismatch", "folder name must match the network folder")
     claim = db.execute(update(Invite).where(Invite.id == invite.id, Invite.used_at.is_(None)).values(used_at=now))
     if claim.rowcount != 1:
         db.rollback()
