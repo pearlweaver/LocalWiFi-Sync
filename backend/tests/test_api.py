@@ -72,7 +72,7 @@ def test_server_error_format(make_client):
 
 
 def test_validation_is_400_with_fields(make_client):
-    r = make_client().post(f"{A}/auth/register", json={"email": "bad", "password": "short"})
+    r = make_client().post(f"{A}/auth/register", json={"name": "Test", "email": "bad", "password": "short"})
     assert r.status_code == 400
     body = r.json()
     assert body["error"] == "validation_error" and set(body["fields"]) == {"email", "password"}
@@ -83,11 +83,25 @@ def test_malformed_json_is_400(make_client):
     assert r.status_code == 400 and r.json()["error"] == "validation_error"
 
 
+def test_register_requires_name(make_client):
+    r = make_client().post(f"{A}/auth/register", json={"email": "n@example.com", "password": PASSWORD})
+    assert r.status_code == 400
+    assert "name" in r.json()["fields"]
+
+
+def test_register_name_is_trimmed_and_returned(make_client):
+    c = make_client()
+    r = c.post(f"{A}/auth/register", json={"name": "  Alice Rahman  ", "email": "alice@example.com", "password": PASSWORD})
+    assert r.status_code == 201 and r.json()["name"] == "Alice Rahman"
+    assert c.post(f"{A}/auth/login", json={"email": "alice@example.com", "password": PASSWORD}).json()["name"] == "Alice Rahman"
+    assert c.get(f"{A}/auth/me").json()["name"] == "Alice Rahman"
+
+
 def test_register_duplicate_and_case(make_client):
     c = make_client()
-    ok = c.post(f"{A}/auth/register", json={"email": "Al@Example.com", "password": PASSWORD})
+    ok = c.post(f"{A}/auth/register", json={"name": "Alice", "email": "Al@Example.com", "password": PASSWORD})
     assert ok.status_code == 201 and ok.json()["email"] == "al@example.com"
-    dup = c.post(f"{A}/auth/register", json={"email": "AL@example.com", "password": PASSWORD})
+    dup = c.post(f"{A}/auth/register", json={"name": "Alice", "email": "AL@example.com", "password": PASSWORD})
     assert dup.status_code == 400 and dup.json()["error"] == "email_taken"
 
 
@@ -97,7 +111,8 @@ def test_password_hash_and_phone_encrypted(login, db):
     assert user.password_hash.startswith("$2") and PASSWORD not in user.password_hash
     assert user.phone_encrypted and "5551234567" not in user.phone_encrypted
     assert decrypt_text(user.phone_encrypted) == "+15551234567"
-    assert "phone" not in c.get(f"{A}/auth/me").json()
+    me = c.get(f"{A}/auth/me").json()
+    assert me["name"] == "Test User" and "phone" not in me
 
 
 def test_login_errors_identical(make_client, login):
@@ -111,7 +126,7 @@ def test_login_errors_identical(make_client, login):
 
 def test_cookie_flags(make_client, login):
     login("a@example.com")
-    r = make_client().post(f"{A}/auth/register", json={"email": "b@example.com", "password": PASSWORD})
+    r = make_client().post(f"{A}/auth/register", json={"name": "Bob", "email": "b@example.com", "password": PASSWORD})
     c = make_client()
     r = c.post(f"{A}/auth/login", json={"email": "b@example.com", "password": PASSWORD})
     header = r.headers["set-cookie"].lower()
@@ -148,7 +163,7 @@ def test_me_includes_memberships(login):
 
 
 def test_register_and_login_include_memberships(make_client, login):
-    first = make_client().post(f"{A}/auth/register", json={"email": "new@example.com", "password": PASSWORD})
+    first = make_client().post(f"{A}/auth/register", json={"name": "New", "email": "new@example.com", "password": PASSWORD})
     assert first.status_code == 201 and first.json()["memberships"] == []
     c = login("a@example.com")
     c.post(f"{A}/networks", json={"name": "n"})
@@ -185,7 +200,7 @@ def test_change_password(login, make_client):
 
 def test_long_password_is_handled(make_client):
     c = make_client()
-    r = c.post(f"{A}/auth/register", json={"email": "a@example.com", "password": "x" * 80})
+    r = c.post(f"{A}/auth/register", json={"name": "Alice", "email": "a@example.com", "password": "x" * 80})
     assert r.status_code == 400
     r = c.post(f"{A}/auth/login", json={"email": "a@example.com", "password": "x" * 80})
     assert r.status_code == 401
