@@ -841,6 +841,104 @@ nav a:hover {
   font-weight: 700;
 }
 
+.conflict-stack {
+  display: grid;
+  gap: 32px;
+  max-width: 980px;
+  margin: 0 auto;
+}
+.conflict-card {
+  border: 5px dotted var(--slate);
+  background: #ffffff;
+  padding: 28px 32px;
+  position: relative;
+}
+.conflict-card::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(140, 146, 164, 0.45);
+  pointer-events: none;
+}
+.conflict-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: var(--rule);
+  position: relative;
+  z-index: 1;
+}
+.conflict-meta {
+  font: 600 14px var(--f-mono);
+  color: var(--text-display);
+}
+.conflict-meta strong {
+  color: var(--text-primary);
+}
+.conflict-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  position: relative;
+  z-index: 1;
+}
+.conflict-pane {
+  position: relative;
+  border: 5px dotted var(--slate);
+  background: #ffffff;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+.conflict-pane::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(140, 146, 164, 0.5);
+  pointer-events: none;
+}
+.conflict-pane-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.conflict-pane h3 {
+  font: 700 19px var(--f-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.conflict-kv {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 6px 12px;
+  font: 13.5px/1.6 var(--f-mono);
+  color: var(--text-muted);
+}
+.conflict-kv dt {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.conflict-kv dd {
+  color: var(--text-primary);
+  word-break: break-all;
+}
+.conflict-pane .btn {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .conflict-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .rings {
   display: flex;
   gap: 24px;
