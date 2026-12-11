@@ -95,16 +95,16 @@ The Home hero and the intro are the only sections shown to logged-out visitors, 
 
 ## Pages and routes
 
-| Route | View | Access | Needed for Phase 2 |
+| Route | View | Access | Status |
 |---|---|---|---|
-| `/` | Home | Everyone | Yes |
-| `/register` | Register | Logged out | Yes |
-| `/login` | Login | Logged out | Yes |
-| `/account` | Change password and log out | Logged in | Yes |
-| `/records` | Record form and records list | Logged in | Yes |
-| `/networks` | Networks grid, create, and join | Logged in | No |
-| `/networks/:id/conflicts` | Conflict list and resolution | Network admin | No |
-| `/forbidden` and `*` | `403` page and not found page | Everyone | Yes |
+| `/` | Home | Everyone | Delivered |
+| `/register` | Register | Logged out | Delivered |
+| `/login` | Login | Logged out | Delivered |
+| `/account` | Change password and log out | Logged in | Delivered |
+| `/records` | Record form and records list | Logged in | Kept until submission |
+| `/networks` | Networks grid, create, join, discover, and admin requests | Logged in | Delivered |
+| `/networks/:id/conflicts` | Conflict list and resolution | Network admin | Delivered |
+| `/forbidden` and `*` | `403` page and not found page | Everyone | Delivered |
 
 The first five are the pages the Phase 2 handout requires. Match the backend `RecordIn` schema in `backend/schemas.py` and `docs/API.md`, which accepts `title` (required, 1 to 200 characters) and `phone` (optional, 7 to 15 digits with optional leading `+`). The `phone` field is Fernet-encrypted at rest.
 
@@ -176,8 +176,11 @@ Never use color alone to carry a state.
 | Log out button | `POST /auth/logout` | |
 | Change password card | `POST /auth/change-password` | `401` means the current password is wrong. |
 | Record form and list | `/records` routes | Match the fields the backend schema defines. |
-| Create network button | `POST /networks` | The creator becomes admin. |
-| Join card | `POST /networks/join` | Sends the invite token. |
+| Create network button | `POST /networks` | The creator becomes admin. Sends `name`, optional `description`, `folder`, and `visible`. |
+| Join card | `POST /networks/join` | Sends the invite token and the folder whose name must match. |
+| Discover list | `GET /networks/discover` | Visible networks you are not in; `requested` marks a pending request. |
+| Request to join | `POST /networks/{id}/join-requests` | Folder name must match; an admin approves or denies. |
+| Admin requests | `GET`/`POST /networks/{id}/admin/requests[/{rid}]` | Pending list; approving adds the member as `user`. |
 | Conflict list | `GET /networks/{id}/admin/conflicts` | `403` for non-admins. |
 | Resolve buttons | `POST /networks/{id}/admin/conflicts/{cid}/resolve` | Body is `{"keep": "main"}` or `{"keep": "other"}`. |
 
