@@ -1017,6 +1017,33 @@ nav a:hover {
 .form-status.err {
   color: var(--magenta);
 }
+
+.error-shell {
+  max-width: 640px;
+  margin: 0 auto;
+  text-align: center;
+  border: 5px dotted var(--slate);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 48px 32px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+.error-shell h1 {
+  font-family: var(--f-display);
+  font-size: clamp(28px, 4vw, 38px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-display);
+}
+.error-shell p {
+  max-width: 44ch;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.error-shell .btn {
+  min-width: 200px;
+}
 .auth-shell .auth-note {
   font-size: 13px;
   color: var(--text-muted);
