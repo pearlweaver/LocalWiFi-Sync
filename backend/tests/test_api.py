@@ -154,8 +154,8 @@ def test_me_and_jwt_checks(login, make_client):
 def test_me_includes_memberships(login):
     c = login("a@example.com")
     assert c.get(f"{A}/auth/me").json()["memberships"] == []
-    c.post(f"{A}/networks", json={"name": "n"})
-    c.post(f"{A}/networks", json={"name": "m"})
+    c.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
+    c.post(f"{A}/networks", json={"name": "m", "folder": "/srv/sync"})
     assert c.get(f"{A}/auth/me").json()["memberships"] == [
         {"network_id": 1, "role": "admin"},
         {"network_id": 2, "role": "admin"},
@@ -166,7 +166,7 @@ def test_register_and_login_include_memberships(make_client, login):
     first = make_client().post(f"{A}/auth/register", json={"name": "New", "email": "new@example.com", "password": PASSWORD})
     assert first.status_code == 201 and first.json()["memberships"] == []
     c = login("a@example.com")
-    c.post(f"{A}/networks", json={"name": "n"})
+    c.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     relogin = make_client().post(f"{A}/auth/login", json={"email": "a@example.com", "password": PASSWORD})
     assert relogin.status_code == 200 and relogin.json()["memberships"] == [{"network_id": 1, "role": "admin"}]
 
@@ -206,11 +206,32 @@ def test_long_password_is_handled(make_client):
     assert r.status_code == 401
 
 
+def test_network_create_stores_fields(login):
+    c = login("a@example.com")
+    r = c.post(f"{A}/networks", json={"name": "Home lab", "description": "  Lab mesh  ", "folder": "/srv/sync", "visible": False})
+    assert r.status_code == 201
+    assert r.json() == {"id": 1, "name": "Home lab", "description": "Lab mesh", "folder": "/srv/sync", "visible": False, "role": "admin"}
+    row = c.get(f"{A}/networks").json()[0]
+    assert row["description"] == "Lab mesh" and row["folder"] == "/srv/sync" and row["visible"] is False
+
+
+def test_network_create_defaults_and_validation(login):
+    c = login("a@example.com")
+    r = c.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    assert r.status_code == 201
+    assert r.json()["description"] is None and r.json()["visible"] is True
+    missing = c.post(f"{A}/networks", json={"name": "No folder"})
+    assert missing.status_code == 400 and "folder" in missing.json()["fields"]
+    assert c.post(f"{A}/networks", json={"name": "Blank", "folder": "   "}).status_code == 400
+    blank_desc = c.post(f"{A}/networks", json={"name": "X", "folder": "/srv/sync", "description": "   "})
+    assert blank_desc.json()["description"] is None
+
+
 def test_network_create_and_admin_matrix(login, make_client, db):
     admin = login("admin@example.com")
     other = login("other@example.com")
-    net = admin.post(f"{A}/networks", json={"name": "Home lab"})
-    assert net.status_code == 201 and net.json() == {"id": 1, "name": "Home lab", "role": "admin"}
+    net = admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    assert net.status_code == 201 and net.json() == {"id": 1, "name": "Home lab", "description": None, "folder": "/srv/sync", "visible": True, "role": "admin"}
     url = f"{A}/networks/1/admin/conflicts"
     assert make_client().get(url).status_code == 401
     assert other.get(url).status_code == 403
@@ -228,7 +249,7 @@ def test_network_create_and_admin_matrix(login, make_client, db):
 
 def test_network_name_validation(login):
     c = login("a@example.com")
-    assert c.post(f"{A}/networks", json={"name": "   "}).status_code == 400
+    assert c.post(f"{A}/networks", json={"name": "   ", "folder": "/srv/sync"}).status_code == 400
     assert c.post(f"{A}/networks", json={}).status_code == 400
 
 
@@ -240,8 +261,8 @@ def test_networks_list_only_memberships_with_counts(login, make_client, db):
     admin = login("admin@example.com")
     member = login("member@example.com")
     outsider = login("outsider@example.com")
-    admin.post(f"{A}/networks", json={"name": "Home lab"})
-    admin.post(f"{A}/networks", json={"name": "Empty lab"})
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    admin.post(f"{A}/networks", json={"name": "Empty lab", "folder": "/srv/sync"})
     token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
     member.post(f"{A}/networks/join", json={"token": token})
     seed_conflict(db)
@@ -249,7 +270,7 @@ def test_networks_list_only_memberships_with_counts(login, make_client, db):
     rows = admin.get(f"{A}/networks").json()
     assert [r["name"] for r in rows] == ["Home lab", "Empty lab"]
     assert rows[0] == {
-        "id": 1, "name": "Home lab", "role": "admin",
+        "id": 1, "name": "Home lab", "description": None, "folder": "/srv/sync", "visible": True, "role": "admin",
         "created_at": rows[0]["created_at"], "member_count": 2, "open_conflicts": 1,
     }
     assert member.get(f"{A}/networks").json()[0]["role"] == "user"
@@ -259,7 +280,7 @@ def test_invite_rules(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")
     u3 = login("u3@example.com")
-    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
     stored = db.scalar(select(Invite))
     assert stored.token_hash == hash_token(tok) and tok not in stored.token_hash
@@ -277,7 +298,7 @@ def test_invite_rules(login, db):
 def test_invite_expiry(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")
-    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
     inv = db.scalar(select(Invite))
     inv.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
@@ -288,7 +309,7 @@ def test_invite_expiry(login, db):
 
 def test_invite_lifetime_is_24h(login, db):
     admin = login("admin@example.com")
-    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     admin.post(f"{A}/networks/1/admin/invites")
     inv = db.scalar(select(Invite))
     exp = inv.expires_at if inv.expires_at.tzinfo else inv.expires_at.replace(tzinfo=timezone.utc)
@@ -304,8 +325,8 @@ def seed_conflict(db, network_id=1):
 
 def test_conflicts_list_and_resolve(login, db):
     admin = login("admin@example.com")
-    admin.post(f"{A}/networks", json={"name": "n"})
-    admin.post(f"{A}/networks", json={"name": "m"})
+    admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
+    admin.post(f"{A}/networks", json={"name": "m", "folder": "/srv/sync"})
     seed_conflict(db)
     listed = admin.get(f"{A}/networks/1/admin/conflicts").json()
     assert listed[0]["main"] == {"node_id": "bob-laptop", "hash": "b" * 64}
@@ -328,7 +349,7 @@ def test_conflicts_list_and_resolve(login, db):
 def test_resolve_needs_admin(login, db):
     admin = login("admin@example.com")
     user = login("u@example.com")
-    admin.post(f"{A}/networks", json={"name": "n"})
+    admin.post(f"{A}/networks", json={"name": "n", "folder": "/srv/sync"})
     tok = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
     user.post(f"{A}/networks/join", json={"token": tok})
     seed_conflict(db)

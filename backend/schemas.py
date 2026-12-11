@@ -78,11 +78,30 @@ class ChangePasswordIn(BaseModel):
 
 class NetworkIn(BaseModel):
     name: str = Field(max_length=100)
+    description: Optional[str] = Field(default=None, max_length=500)
+    folder: str = Field(max_length=1024)
+    visible: bool = True
 
     @field_validator("name")
     @classmethod
     def valid_name(cls, v: str) -> str:
         return check_name(v)
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+    @field_validator("folder")
+    @classmethod
+    def valid_folder(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("must not be empty")
+        return v
 
 
 class JoinIn(BaseModel):
@@ -128,12 +147,18 @@ class MessageOut(BaseModel):
 class NetworkOut(BaseModel):
     id: int
     name: str
+    description: Optional[str]
+    folder: str
+    visible: bool
     role: str
 
 
 class NetworkListItem(BaseModel):
     id: int
     name: str
+    description: Optional[str]
+    folder: str
+    visible: bool
     role: str
     created_at: str
     member_count: int
