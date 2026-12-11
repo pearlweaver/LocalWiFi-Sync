@@ -752,6 +752,73 @@ nav a:hover {
   margin: 0;
 }
 
+.networks-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0 0 28px;
+}
+.network-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.network-card {
+  border: 1px dotted var(--slate);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 24px 26px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.network-card h3 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.network-description {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--text-display);
+}
+.network-meta {
+  margin-top: 6px;
+  font: 13px var(--f-mono);
+  color: var(--text-muted);
+}
+.network-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.network-card-actions .pill {
+  margin: 0;
+}
+.network-card-actions .btn-ghost {
+  min-width: 0;
+  height: 44px;
+}
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--text-display);
+  cursor: pointer;
+}
+.checkbox-field input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--magenta);
+}
+
 .rings {
   display: flex;
   gap: 24px;
