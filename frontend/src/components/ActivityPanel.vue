@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref } from "vue";
 import PerforatedFrame from "./PerforatedFrame.vue";
 
 const emit = defineEmits(["tick"]);
@@ -18,8 +18,12 @@ const samples = [
   { node: "bob-laptop", verb: "verified", target: "checksum #48f1", conflict: false },
 ];
 
+function prefersReducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+}
+
 const rows = ref([...initialRows]);
-const playing = ref(false);
+const playing = ref(!prefersReducedMotion());
 let sampleIndex = 0;
 let timer = null;
 
@@ -49,6 +53,10 @@ function toggle() {
   else stop();
 }
 
+onMounted(() => {
+  if (playing.value) start();
+});
+
 onBeforeUnmount(stop);
 </script>
 
@@ -75,7 +83,7 @@ onBeforeUnmount(stop);
       :aria-label="playing ? 'Pause sync log preview' : 'Play sync log preview'"
       @click="toggle"
     >
-      <span><span class="cap">{{ playing ? "P" : "P" }}</span>{{ playing ? "AUSE" : "LAY" }}</span>
+      <span><span class="cap">P</span>{{ playing ? "AUSE" : "LAY" }}</span>
       <span class="ring" aria-hidden="true">{{ playing ? "❚❚" : "▶" }}</span>
     </button>
   </PerforatedFrame>
