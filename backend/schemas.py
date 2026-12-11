@@ -29,6 +29,13 @@ def check_name(value: str) -> str:
     return value
 
 
+def check_folder(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("must not be empty")
+    return value
+
+
 class RegisterIn(BaseModel):
     name: str = Field(max_length=100)
     email: EmailStr
@@ -98,14 +105,17 @@ class NetworkIn(BaseModel):
     @field_validator("folder")
     @classmethod
     def valid_folder(cls, v: str) -> str:
-        v = v.strip()
-        if not v:
-            raise ValueError("must not be empty")
-        return v
+        return check_folder(v)
 
 
 class JoinIn(BaseModel):
     token: str = Field(min_length=1, max_length=200)
+    folder: str = Field(max_length=1024)
+
+    @field_validator("folder")
+    @classmethod
+    def valid_folder(cls, v: str) -> str:
+        return check_folder(v)
 
 
 class ResolveIn(BaseModel):
