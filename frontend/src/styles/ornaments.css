@@ -794,6 +794,11 @@ nav a:hover {
 .networks-page .network-list + .state-grid {
   margin-top: 8px;
 }
+.discover-head {
+  justify-content: center;
+  text-align: center;
+  margin-top: 40px;
+}
 .network-list {
   list-style: none;
   padding: 0;

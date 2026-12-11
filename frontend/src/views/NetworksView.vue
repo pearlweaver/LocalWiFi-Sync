@@ -495,7 +495,7 @@ onMounted(() => {
           </form>
         </div>
 
-        <SectionHeader title="DISCOVER" id="discover-title" :level="2" ribbon="Visible on this LAN" />
+        <SectionHeader class="discover-head" title="DISCOVER" id="discover-title" :level="2" ribbon="Visible on this LAN" />
         <div v-if="discoverState === 'loading'" class="state-grid">
           <StatePanel state="loading" title="Looking for networks" />
         </div>
