@@ -320,6 +320,44 @@ def test_join_request_rules_and_pending_flag(login, make_client):
     assert admin_join.status_code == 400 and admin_join.json()["error"] == "already_member"
 
 
+def test_admin_approves_and_denies_requests(login, make_client):
+    admin = login("admin@example.com")
+    joiner = login("joiner@example.com")
+    other = login("other@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+    other.post(f"{A}/networks/1/join-requests", json={"folder": "/home/oth/SyncShare"})
+    assert make_client().get(f"{A}/networks/1/admin/requests").status_code == 401
+    assert joiner.get(f"{A}/networks/1/admin/requests").status_code == 403
+    rows = admin.get(f"{A}/networks/1/admin/requests").json()
+    assert [(r["user_email"], r["folder"]) for r in rows] == [
+        ("joiner@example.com", "/home/joe/SyncShare"),
+        ("other@example.com", "/home/oth/SyncShare"),
+    ]
+    assert rows[0]["user_name"] == "Test User"
+    ok = admin.post(f"{A}/networks/1/admin/requests/{rows[0]['id']}", json={"approve": True})
+    assert ok.json() == {"id": rows[0]["id"], "status": "approved"}
+    assert joiner.get(f"{A}/networks").json()[0]["role"] == "user"
+    denied = admin.post(f"{A}/networks/1/admin/requests/{rows[1]['id']}", json={"approve": False})
+    assert denied.json()["status"] == "denied"
+    again = admin.post(f"{A}/networks/1/admin/requests/{rows[1]['id']}", json={"approve": True})
+    assert again.status_code == 400 and again.json()["error"] == "already_decided"
+    assert admin.get(f"{A}/networks/1/admin/requests").json() == []
+
+
+def test_approve_when_already_a_member(login):
+    admin = login("admin@example.com")
+    joiner = login("joiner@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    joiner.post(f"{A}/networks/join", json={"token": token, "folder": "/home/joe/SyncShare"})
+    rid = admin.get(f"{A}/networks/1/admin/requests").json()[0]["id"]
+    r = admin.post(f"{A}/networks/1/admin/requests/{rid}", json={"approve": True})
+    assert r.status_code == 200 and r.json()["status"] == "approved"
+    assert len(admin.get(f"{A}/networks").json()) == 1
+
+
 def test_invite_rules(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")

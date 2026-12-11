@@ -7,8 +7,16 @@ from backend.config import INVITE_EXPIRE_HOURS, SERVER_NODE_ID
 from backend.db import get_db
 from backend.deps import admin_of
 from backend.errors import ApiError
-from backend.models import Change, Conflict, Invite, Membership, SyncFile
-from backend.schemas import ConflictOut, InviteOut, ResolveIn, ResolveOut
+from backend.models import Change, Conflict, Invite, JoinRequest, Membership, SyncFile, User
+from backend.schemas import (
+    AdminRequestOut,
+    ConflictOut,
+    InviteOut,
+    RequestDecisionIn,
+    RequestDecisionOut,
+    ResolveIn,
+    ResolveOut,
+)
 from backend.security import hash_token, new_invite_token
 from backend.utils import iso
 
@@ -24,6 +32,51 @@ def conflict_out(c: Conflict) -> dict:
         "base_version": c.base_version,
         "created_at": iso(c.created_at),
     }
+
+
+@router.get("/requests", response_model=list[AdminRequestOut])
+def list_requests(network_id: int, row: Membership = Depends(admin_of), db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.execute(
+        select(JoinRequest, User)
+        .join(User, User.id == JoinRequest.user_id)
+        .where(JoinRequest.network_id == network_id, JoinRequest.status == "pending")
+        .order_by(JoinRequest.created_at, JoinRequest.id)
+    ).all()
+    return [
+        {
+            "id": req.id,
+            "user_id": req.user_id,
+            "user_name": user.name,
+            "user_email": user.email,
+            "folder": req.folder,
+            "created_at": iso(req.created_at),
+        }
+        for req, user in rows
+    ]
+
+
+@router.post("/requests/{request_id}", response_model=RequestDecisionOut)
+def decide_request(
+    network_id: int,
+    request_id: int,
+    body: RequestDecisionIn,
+    row: Membership = Depends(admin_of),
+    db: Session = Depends(get_db),
+) -> dict:
+    req = db.scalar(select(JoinRequest).where(JoinRequest.id == request_id, JoinRequest.network_id == network_id))
+    if req is None:
+        raise ApiError(404, "not_found", "join request not found")
+    if req.status != "pending":
+        raise ApiError(400, "already_decided", "join request was already decided")
+    req.status = "approved" if body.approve else "denied"
+    req.decided_at = datetime.now(timezone.utc)
+    req.decided_by = row.user_id
+    if body.approve:
+        exists = db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == req.user_id))
+        if exists is None:
+            db.add(Membership(network_id=network_id, user_id=req.user_id, role="user"))
+    db.commit()
+    return {"id": req.id, "status": req.status}
 
 
 @router.post("/invites", status_code=201, response_model=InviteOut)

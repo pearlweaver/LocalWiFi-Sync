@@ -203,6 +203,24 @@ class JoinRequestOut(BaseModel):
     status: str
 
 
+class AdminRequestOut(BaseModel):
+    id: int
+    user_id: int
+    user_name: str
+    user_email: str
+    folder: str
+    created_at: str
+
+
+class RequestDecisionIn(BaseModel):
+    approve: bool
+
+
+class RequestDecisionOut(BaseModel):
+    id: int
+    status: str
+
+
 class InviteOut(BaseModel):
     token: str
     expires_at: str
