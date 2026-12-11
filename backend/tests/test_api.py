@@ -232,6 +232,29 @@ def test_network_name_validation(login):
     assert c.post(f"{A}/networks", json={}).status_code == 400
 
 
+def test_networks_list_requires_login(make_client):
+    assert make_client().get(f"{A}/networks").status_code == 401
+
+
+def test_networks_list_only_memberships_with_counts(login, make_client, db):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    outsider = login("outsider@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab"})
+    admin.post(f"{A}/networks", json={"name": "Empty lab"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/join", json={"token": token})
+    seed_conflict(db)
+    assert outsider.get(f"{A}/networks").json() == []
+    rows = admin.get(f"{A}/networks").json()
+    assert [r["name"] for r in rows] == ["Home lab", "Empty lab"]
+    assert rows[0] == {
+        "id": 1, "name": "Home lab", "role": "admin",
+        "created_at": rows[0]["created_at"], "member_count": 2, "open_conflicts": 1,
+    }
+    assert member.get(f"{A}/networks").json()[0]["role"] == "user"
+
+
 def test_invite_rules(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")
