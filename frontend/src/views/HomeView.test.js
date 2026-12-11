@@ -26,11 +26,11 @@ describe("HomeView", () => {
     expect(text).not.toContain("Your records");
   });
 
-  it("shows records and account actions to a signed-in user", () => {
+  it("shows networks and account actions to a signed-in user", () => {
     session.user = { id: 1, name: "Alice" };
     const wrapper = mountHome();
     const text = wrapper.text();
-    expect(text).toContain("Your records");
+    expect(text).toContain("Your networks");
     expect(text).toContain("Your account");
     expect(text).not.toContain("Create account");
   });

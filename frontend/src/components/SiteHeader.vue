@@ -31,7 +31,7 @@ function current(path) {
     <nav aria-label="Main">
       <RouterLink to="/" :aria-current="current('/')">HOME</RouterLink>
       <template v-if="session.user">
-        <RouterLink to="/records" :aria-current="current('/records')">RECORDS</RouterLink>
+        <RouterLink to="/networks" :aria-current="current('/networks')">NETWORKS</RouterLink>
         <RouterLink to="/account" :aria-current="current('/account')">ACCOUNT</RouterLink>
       </template>
       <template v-else>
