@@ -84,7 +84,7 @@ Confirm the Fontsource packages exist at install time. If a font is missing, kee
 
 | Reference section | LocalWiFi-Sync section | Content and data |
 |---|---|---|
-| Hero with seven silhouette panels and a central emblem | Home hero | Seven vertical panels, each with a tall monochrome hardware silhouette anchored into an organic stipple fade, joined by an interlocking chain-link rule. The center emblem holds the LocalWiFi-Sync crest and wordmark. Below the fade sits the title lockup ("On Your Own Network") and the tagline featuring the large magenta live peer count. |
+| Hero with seven silhouette panels and a central emblem | Home hero | Seven vertical panels, each with a monochrome hardware silhouette (laptop, monitor, phone, tablet, tower, NAS, router) drawn at true proportions and anchored into an organic stipple fade, joined by an interlocking chain-link rule. The center emblem holds the LocalWiFi-Sync crest and wordmark. Below the fade sits the title lockup ("On Your Own Network") and the tagline featuring the large magenta live peer count. |
 | Intro paragraph and media player | Intro and activity panel | A short paragraph on what the app does, then a letterboxed terminal in a double-bordered perforated frame (`1px` hairline inside a dotted slate outer track) with structured log columns and a calligraphic "Pause"/"Play" control over a bottom-right scrim. |
 | Contents list grid with a "View all" button | Networks grid | One card per network the user belongs to, each with an SVG-outlined scalloped frame, a distinct per-network node graph, a gold `StatusPill` with the user's role, the network name, and metadata below. |
 | News split feed | Records feed | The left silver half-capsule panel (`border-radius: 0 999px 999px 0`) holds the title "Records", a ribbon tag, and an "Add record" button. The right column lists the user's encrypted form records (`title` and masked `phone` preview, since backend records store `title` and Fernet-encrypted `phone`). |
@@ -181,16 +181,61 @@ Never use color alone to carry a state.
 | Conflict list | `GET /networks/{id}/admin/conflicts` | `403` for non-admins. |
 | Resolve buttons | `POST /networks/{id}/admin/conflicts/{cid}/resolve` | Body is `{"keep": "main"}` or `{"keep": "other"}`. |
 
-One API gap remains to settle before building the Networks grid:
-
-- `GET /auth/me` already returns `memberships` (`network_id` and `role`), so the UI already knows which networks the user admins.
-- The Networks grid still needs `GET /networks` to list each network's `name` and `created_at`. It is not in `docs/API.md` yet.
+`GET /auth/me` returns `memberships` (`network_id` and `role`), and `GET /networks` now returns each network's name, creation date, the caller's role, and the member and open-conflict counts for the Networks grid.
 
 The peer list and file list are not in the API contract, so the hero's live peer count and the activity panel stay as clean static placeholders until the sync engine exists.
 
+Footer links to API documentation must point at the repository docs or an external page. Nginx on VM1 forwards only `/api/`, so `/docs` falls through to the Vue app. To offer in-app docs, proxy `/docs` and `/openapi.json` to VM2 as well.
+
+Resolving a conflict creates the file's next version. When both edits produced v5, the admin's resolution returns `new_version` 6.
+
+## Fonts to install
+
+Bundle the fonts with npm so the app works offline:
+
+```bash
+npm i @fontsource/playfair-display @fontsource/pinyon-script @fontsource/inter
+```
+
+Import them once in `src/main.js`:
+
+```js
+import '@fontsource/playfair-display/400.css';
+import '@fontsource/playfair-display/600.css';
+import '@fontsource/playfair-display/700.css';
+import '@fontsource/pinyon-script/400.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
+```
+
+The standalone HTML preview only names the fonts, so to see them there, install the same three families on your system. On NixOS, `google-fonts.override { fonts = [ "Playfair Display" "Pinyon Script" "Inter" ]; }` in `fonts.packages` provides them (check the exact names with `nix search`).
+
+## Hero mesh
+
+Each silhouette has its own `viewBox` and is sized by width, so heights differ. A script reads each device's position and draws a dotted line and a dot above each one, so the mesh stays aligned at any width. Every second dot is magenta. On each new activity-log row, a short magenta pulse runs along the line. The mesh lines are hidden below `768px`, where only three devices show. The silhouettes are `0.36` opacity (`0.30` for the dark panel), and the hero chip uses a `0.62` dark fill with white text.
+
+## Texture and depth
+
+- A paper-noise layer (SVG `feTurbulence`, about 3% effective opacity) sits under the diamond grid in the body background. It is a data URI, so it loads nothing from the network.
+- The notch mask clips shadows on the button itself, so every `ScallopedButton` sits inside a `.btn-wrap` element that carries `filter: drop-shadow(...)`. The shadow grows on hover. Full-width buttons in arched cards and conflict panes use a block wrapper.
+
+## Interface states
+
+All three states use the same dotted slate frame, serif heading, and one primary action.
+
+| State | Treatment |
+|---|---|
+| Loading | `role="status"` and `aria-busy="true"`, a rotating star, a dotted shimmer skeleton, and a visually hidden "Loading" sentence |
+| Empty | A diamond icon, a short serif heading, one line of copy, and a single "Add" button |
+| Error | `role="alert"`, a magenta dotted frame, an icon with a heading that names the failure, one line of cause and fix, and a "Try again" button |
+
+Never show the spinner without text, and never use color alone to mark the error state. The reveal, shimmer, and spinner animations stop under reduced motion.
+
 ## Motion
 
-Hover effects are small: the button arrow moves `4px` and a thumbnail scales to `1.03` with `transition: 0.2s ease`. Wrap all motion in `@media (prefers-reduced-motion: no-preference)`.
+Hover effects are small: the button arrow moves `4px` and a thumbnail scales to `1.03` with `transition: 0.2s ease`. Wrap all motion in `@media (prefers-reduced-motion: no-preference)`. The live activity log is not CSS motion, so check `matchMedia('(prefers-reduced-motion: reduce)')` in script and start the stream paused when it matches. Section reveals (a fade with a 12px rise), the slow device drift, and the pulse along the hero mesh are also skipped or switched off under reduced motion.
 
 ## Accessibility
 
@@ -199,6 +244,13 @@ Hover effects are small: the button arrow moves `4px` and a thumbnail scales to 
 - Keep the footer watermark at or below `6%` opacity.
 - Every input has a visible label. Errors are announced with `aria-live="polite"`.
 - Use real headings in order, with one `h1` per page.
+- Small labels on magenta (ribbons, alert pills) use `--btn-to` (`#C2185B`) behind white text at 12px bold or larger. `#D81B60` behind white text at 11px is too close to the 4.5:1 limit.
+- Every status message under a field has `role="status"` and `aria-live="polite"`, and its input points to it with `aria-describedby`. Set `aria-invalid="true"` on a field while its message shows an error.
+- Buttons that open an inline drawer carry `aria-expanded` and `aria-controls`. Opening moves focus to the first editable field, and closing returns focus to the button.
+- Draw each hero silhouette in its own `viewBox` at the device's real aspect ratio, and size it by width only (`height: auto`). Setting both width and height on a shared tall box stretches the shapes.
+- In-page links scroll with an eased `requestAnimationFrame` animation (about `700ms`), offset for the fixed header, and jump instantly when `prefers-reduced-motion: reduce` is set. Any wheel, touch, or key input cancels the animation.
+- Add `scroll-padding-top` (about `96px`) to `html` so anchor links do not land under the fixed header.
+- If login and register share a tabbed preview, give the tabs a roving `tabindex` and arrow-key navigation. In the Vue app they are two routes, so use plain links.
 
 ## Suggested structure
 
@@ -222,6 +274,8 @@ frontend/src/
 3. The five Phase 2 pages, tested against the backend through the Vite `/api` proxy.
 4. The production build, copied to VM1.
 5. After Phase 2: Networks, Conflicts, and the live activity panel.
+
+Phase 2 is delivered in `frontend/`: Home, Register, Login, Account, Records, Forbidden, and NotFound are built and wired to the backend. Networks, Conflicts, and the live activity panel remain.
 
 ## Adaptation checklist
 

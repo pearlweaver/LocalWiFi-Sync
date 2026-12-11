@@ -30,9 +30,15 @@ def check_name(value: str) -> str:
 
 
 class RegisterIn(BaseModel):
+    name: str = Field(max_length=100)
     email: EmailStr
     password: str
     phone: Optional[str] = None
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, v: str) -> str:
+        return check_name(v)
 
     @field_validator("email")
     @classmethod
@@ -109,6 +115,7 @@ class MembershipOut(BaseModel):
 
 class UserOut(BaseModel):
     id: int
+    name: str
     email: str
     created_at: str
     memberships: list[MembershipOut]
@@ -122,6 +129,15 @@ class NetworkOut(BaseModel):
     id: int
     name: str
     role: str
+
+
+class NetworkListItem(BaseModel):
+    id: int
+    name: str
+    role: str
+    created_at: str
+    member_count: int
+    open_conflicts: int
 
 
 class JoinOut(BaseModel):

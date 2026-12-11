@@ -6,7 +6,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 - Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
-- Web frontend (Vue 3): planned
+- Web frontend (Vue 3): Phase 2 pages (Home, Register, Login, Account, Records, Forbidden, NotFound) are built and wired to the backend; the Networks and Conflicts pages are planned
 - HTTPS and containerized deployment: planned
 
 Only the features listed as working are built. The rest describe the design.
@@ -98,6 +98,12 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    CREATE DATABASE localwifi_sync OWNER localwifi;
    ```
 
+   If the database already exists from an earlier version, add the display name column before running this version:
+
+   ```sql
+   ALTER TABLE users ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT '';
+   ```
+
 3. Copy the example environment file and fill in real values:
 
    ```bash
@@ -111,6 +117,16 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    ```
 
 5. Check the health endpoint at `http://127.0.0.1:8000/api/v1/health`.
+
+6. Run the web frontend in a second terminal:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Vite serves the app and proxies `/api` to `http://127.0.0.1:8000`. For a production bundle, run `npm run build` and serve `frontend/dist` with Nginx (not yet set up). The frontend tests run with `npm test -- --run`.
 
 ## Configuration
 
@@ -145,6 +161,7 @@ The full API contract, including request and response fields, error format, and 
 | POST | `/auth/logout` | Clear the JWT cookie |
 | GET | `/auth/me` | Current user and per-network roles |
 | POST | `/auth/change-password` | Change the password |
+| GET | `/networks` | List networks you belong to |
 | POST | `/networks` | Create a network; the caller becomes admin |
 | POST | `/networks/join` | Join with an invite token |
 | POST | `/networks/{network_id}/admin/invites` | Create a single-use invite token (admin only) |

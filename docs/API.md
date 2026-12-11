@@ -95,26 +95,26 @@ Request:
 
 ```json
 {
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "password": "at-least-12-chars",
   "phone": "+15551234567"
 }
 ```
 
-Rules: `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
+Rules: `name` is required, trimmed, and 1–100 characters. `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
 
 Response `201`:
 
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "created_at": "2026-11-29T10:00:00Z",
   "memberships": []
 }
 ```
-
-A new account has no network memberships yet.
 
 Errors: `400` for invalid input, `400` with `error: "email_taken"` if the email exists.
 
@@ -156,16 +156,16 @@ Response `200`:
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "created_at": "2026-11-29T10:00:00Z",
   "memberships": [
-    {"network_id": 1, "role": "admin"},
-    {"network_id": 2, "role": "user"}
+    { "network_id": 1, "role": "admin" }
   ]
 }
 ```
 
-Roles are per network, so `memberships` lists the user's role in every network they belong to. It is an empty list when the user belongs to no network. `GET /auth/me` looks up the memberships on every request, so a removed member is reflected immediately.
+Roles are per network, so this response does not include a role at the top level. `memberships` lists the caller's networks and roles; `GET /networks` returns the network names and counts.
 
 ### POST /auth/change-password
 
@@ -191,6 +191,27 @@ Response `200`:
 Errors: `400` if `new_password` is too short, `401` with `error: "invalid_credentials"` if `current_password` is wrong.
 
 ## Networks
+
+### GET /networks
+
+Lists the networks the caller belongs to. Requires a valid token.
+
+Response `200`, ordered by network id:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Home lab",
+    "role": "admin",
+    "created_at": "2026-11-29T10:00:00Z",
+    "member_count": 5,
+    "open_conflicts": 1
+  }
+]
+```
+
+Rules: `role` is the caller's membership role. `member_count` counts members of the network. `open_conflicts` counts conflicts with `status = "open"`. The response contains only the caller's memberships, and is `200` with `[]` when the caller has none. No token returns `401`.
 
 ### POST /networks
 
@@ -296,9 +317,11 @@ Response `200`:
   "id": 7,
   "status": "resolved",
   "file_path": "notes.txt",
-  "new_version": 5
+  "new_version": 6
 }
 ```
+
+`new_version` is the file's current version plus one. In the example above, both edits started from version 4 and produced version 5, so the admin's resolution is version 6.
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
 
@@ -324,6 +347,16 @@ Record object:
 | GET | `/records/{id}` | none | `200` record, or `404` |
 | PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
 | DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
+
+## Empty and error responses
+
+These rules decide which screen the client shows.
+
+- List routes (`GET /records` and `GET /networks/{network_id}/admin/conflicts`) return `200` with `[]` when there is nothing to show. They never return `404`, so an empty list is the empty state.
+- `401` sends the user to the login page. `403` shows the forbidden page. `404` means the requested id does not exist in the caller's scope.
+- A `400` response carries `error` and `message`, and validation errors also carry `fields`. Show each field's message under its input.
+- A `500` response, a dropped connection, or a rejected `fetch` is the error state, with a retry button. The body of a `500` response never includes internal details.
+- While a request is in flight, show the loading state. Do not treat a slow response as an error until the request fails.
 
 ## Not in this contract
 

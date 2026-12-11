@@ -1,0 +1,34 @@
+import { createRouter, createWebHistory } from "vue-router";
+import { loadSession, session } from "../session/session";
+import HomeView from "../views/HomeView.vue";
+import LoginView from "../views/LoginView.vue";
+import RegisterView from "../views/RegisterView.vue";
+import AccountView from "../views/AccountView.vue";
+import RecordsView from "../views/RecordsView.vue";
+import ForbiddenView from "../views/ForbiddenView.vue";
+import NotFoundView from "../views/NotFoundView.vue";
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: "/", name: "home", component: HomeView },
+    { path: "/login", name: "login", component: LoginView, meta: { guestOnly: true } },
+    { path: "/register", name: "register", component: RegisterView, meta: { guestOnly: true } },
+    { path: "/account", name: "account", component: AccountView, meta: { requiresAuth: true } },
+    { path: "/records", name: "records", component: RecordsView, meta: { requiresAuth: true } },
+    { path: "/forbidden", name: "forbidden", component: ForbiddenView },
+    { path: "/:pathMatch(.*)*", name: "not-found", component: NotFoundView },
+  ],
+});
+
+router.beforeEach(async (to) => {
+  if (!session.ready) await loadSession();
+  if (to.meta.requiresAuth && !session.user) {
+    return { name: "login", query: { redirect: to.fullPath } };
+  }
+  if (to.meta.guestOnly && session.user) {
+    return { name: "records" };
+  }
+});
+
+export default router;
