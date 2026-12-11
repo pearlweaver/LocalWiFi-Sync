@@ -13,6 +13,7 @@ def iso(value: datetime) -> str:
 def user_out(user: User, memberships: Optional[list[Membership]] = None) -> dict:
     return {
         "id": user.id,
+        "name": user.name,
         "email": user.email,
         "created_at": iso(user.created_at),
         "memberships": [{"network_id": m.network_id, "role": m.role} for m in memberships or []],

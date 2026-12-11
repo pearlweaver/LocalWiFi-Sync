@@ -98,6 +98,12 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    CREATE DATABASE localwifi_sync OWNER localwifi;
    ```
 
+   If the database already exists from an earlier version, add the display name column before running this version:
+
+   ```sql
+   ALTER TABLE users ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT '';
+   ```
+
 3. Copy the example environment file and fill in real values:
 
    ```bash

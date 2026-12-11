@@ -95,21 +95,24 @@ Request:
 
 ```json
 {
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "password": "at-least-12-chars",
   "phone": "+15551234567"
 }
 ```
 
-Rules: `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
+Rules: `name` is required, trimmed, and 1–100 characters. `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
 
 Response `201`:
 
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z"
+  "created_at": "2026-11-29T10:00:00Z",
+  "memberships": []
 }
 ```
 
@@ -153,12 +156,16 @@ Response `200`:
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
-  "created_at": "2026-11-29T10:00:00Z"
+  "created_at": "2026-11-29T10:00:00Z",
+  "memberships": [
+    { "network_id": 1, "role": "admin" }
+  ]
 }
 ```
 
-Roles are per network, so this response does not include a role. Network memberships are returned by `GET /networks`, which is not in this version of the contract.
+Roles are per network, so this response does not include a role at the top level. `memberships` lists the caller's networks and roles; `GET /networks` returns the network names and counts.
 
 ### POST /auth/change-password
 
