@@ -233,4 +233,36 @@ describe("NetworksView admin requests", () => {
     await flushPromises();
     expect(wrapper.find("#manage-requests-1").exists()).toBe(false);
   });
+
+  it("disables decision buttons while a decision is in flight", async () => {
+    const request = {
+      id: 7,
+      user_id: 2,
+      user_name: "Joe",
+      user_email: "joe@example.com",
+      folder: "/home/joe/SyncShare",
+      created_at: "2026-12-11T10:00:00Z",
+    };
+    let release;
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks") return Promise.resolve([adminNetwork]);
+      if (path === "/networks/1/admin/requests") return Promise.resolve([request]);
+      if (options?.method === "POST") {
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+      return Promise.resolve([]);
+    });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#manage-requests-1").trigger("click");
+    await flushPromises();
+    await wrapper.get("#approve-request-7").trigger("click");
+    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("#deny-request-7").attributes("disabled")).toBeDefined();
+    release({ id: 7, status: "approved" });
+    await flushPromises();
+    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeUndefined();
+  });
 });

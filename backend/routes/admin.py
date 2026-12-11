@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.config import INVITE_EXPIRE_HOURS, SERVER_NODE_ID
 from backend.db import get_db
@@ -55,6 +56,35 @@ def list_requests(network_id: int, row: Membership = Depends(admin_of), db: Sess
     ]
 
 
+def apply_decision(db: Session, network_id: int, request_id: int, approve: bool, admin_id: int) -> JoinRequest:
+    req = db.scalar(select(JoinRequest).where(JoinRequest.id == request_id, JoinRequest.network_id == network_id))
+    if req is None:
+        raise ApiError(404, "not_found", "join request not found")
+    claim = db.execute(
+        update(JoinRequest)
+        .where(JoinRequest.id == request_id, JoinRequest.network_id == network_id, JoinRequest.status == "pending")
+        .values(
+            status="approved" if approve else "denied",
+            decided_at=datetime.now(timezone.utc),
+            decided_by=admin_id,
+        )
+    )
+    if claim.rowcount != 1:
+        db.rollback()
+        raise ApiError(400, "already_decided", "join request was already decided")
+    if approve:
+        exists = db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == req.user_id))
+        if exists is None:
+            try:
+                with db.begin_nested():
+                    db.add(Membership(network_id=network_id, user_id=req.user_id, role="user"))
+            except IntegrityError:
+                pass
+    db.commit()
+    db.refresh(req)
+    return req
+
+
 @router.post("/requests/{request_id}", response_model=RequestDecisionOut)
 def decide_request(
     network_id: int,
@@ -63,19 +93,7 @@ def decide_request(
     row: Membership = Depends(admin_of),
     db: Session = Depends(get_db),
 ) -> dict:
-    req = db.scalar(select(JoinRequest).where(JoinRequest.id == request_id, JoinRequest.network_id == network_id))
-    if req is None:
-        raise ApiError(404, "not_found", "join request not found")
-    if req.status != "pending":
-        raise ApiError(400, "already_decided", "join request was already decided")
-    req.status = "approved" if body.approve else "denied"
-    req.decided_at = datetime.now(timezone.utc)
-    req.decided_by = row.user_id
-    if body.approve:
-        exists = db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == req.user_id))
-        if exists is None:
-            db.add(Membership(network_id=network_id, user_id=req.user_id, role="user"))
-    db.commit()
+    req = apply_decision(db, network_id, request_id, body.approve, row.user_id)
     return {"id": req.id, "status": req.status}
 
 

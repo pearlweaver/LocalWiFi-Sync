@@ -5,7 +5,7 @@ from sqlalchemy import select
 from backend.config import JWT_SECRET
 from backend.db import get_db
 from backend.main import app
-from backend.models import Change, Conflict, Invite, Membership, Record, SyncFile, User
+from backend.models import Change, Conflict, Invite, JoinRequest, Membership, Record, SyncFile, User
 from backend.security import decrypt_text, hash_token
 from backend.tests.conftest import PASSWORD
 
@@ -356,6 +356,31 @@ def test_approve_when_already_a_member(login):
     r = admin.post(f"{A}/networks/1/admin/requests/{rid}", json={"approve": True})
     assert r.status_code == 200 and r.json()["status"] == "approved"
     assert len(admin.get(f"{A}/networks").json()) == 1
+
+
+def test_decision_is_atomic_with_stale_session(login, db):
+    import pytest
+    from backend.errors import ApiError
+    from backend.routes.admin import apply_decision
+    from backend.tests.conftest import TestSession
+
+    admin = login("admin@example.com")
+    joiner = login("joiner@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+
+    stale = TestSession()
+    assert stale.scalar(select(JoinRequest)).status == "pending"
+
+    ok = admin.post(f"{A}/networks/1/admin/requests/1", json={"approve": True})
+    assert ok.json()["status"] == "approved"
+
+    with pytest.raises(ApiError) as exc:
+        apply_decision(stale, 1, 1, False, admin_id=1)
+    assert exc.value.status == 400 and exc.value.error == "already_decided"
+    stale.close()
+    assert db.scalar(select(JoinRequest)).status == "approved"
+    assert db.scalar(select(Membership).where(Membership.user_id == 2)) is not None
 
 
 def test_invite_rules(login, db):
