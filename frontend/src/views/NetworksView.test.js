@@ -115,3 +115,77 @@ describe("NetworksView", () => {
     expect(router.currentRoute.value.query.expired).toBe("1");
   });
 });
+
+function mockPaths(map) {
+  apiRequest.mockImplementation((path, options) => {
+    const key = options?.method ? `${options.method} ${path}` : path;
+    return Promise.resolve(key in map ? map[key] : []);
+  });
+}
+
+describe("NetworksView discovery and join", () => {
+  it("requests to join a discovered network with a folder", async () => {
+    mockPaths({
+      "/networks/discover": [{ id: 2, name: "Lab", description: "", folder_name: "SyncShare", member_count: 1, requested: false }],
+      "POST /networks/2/join-requests": { network_id: 2, status: "pending" },
+    });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#request-join-2").trigger("click");
+    await wrapper.get("#request-folder").setValue("/home/joe/SyncShare");
+    await wrapper.get("#request-form").trigger("submit");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/2/join-requests", {
+      method: "POST",
+      body: { folder: "/home/joe/SyncShare" },
+    });
+  });
+
+  it("shows a pending badge for an already requested network", async () => {
+    apiRequest.mockImplementation((path) => {
+      if (path === "/networks/discover") {
+        return Promise.resolve([
+          { id: 2, name: "Lab", description: "", folder_name: "SyncShare", member_count: 1, requested: true },
+        ]);
+      }
+      return Promise.resolve([]);
+    });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Pending");
+    expect(wrapper.find("#request-join-2").exists()).toBe(false);
+  });
+
+  it("joins by invite with the token and folder", async () => {
+    mockPaths({ "POST /networks/join": { network_id: 1, role: "user" } });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#open-join-invite").trigger("click");
+    await wrapper.get("#invite-token").setValue("tok");
+    await wrapper.get("#join-folder").setValue("/home/joe/SyncShare");
+    await wrapper.get("#join-form").trigger("submit");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/join", {
+      method: "POST",
+      body: { token: "tok", folder: "/home/joe/SyncShare" },
+    });
+  });
+
+  it("shows folder_mismatch under the folder field", async () => {
+    apiRequest.mockImplementation((path, options) => {
+      if (options?.method === "POST" && path === "/networks/join") {
+        return Promise.reject(new ApiError(400, "folder_mismatch", "folder name must match the network folder"));
+      }
+      return Promise.resolve([]);
+    });
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#open-join-invite").trigger("click");
+    await wrapper.get("#invite-token").setValue("tok");
+    await wrapper.get("#join-folder").setValue("/home/joe/Other");
+    await wrapper.get("#join-form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.get("#join-folder").attributes("aria-invalid")).toBe("true");
+    expect(wrapper.text()).toContain("folder name must match the network folder");
+  });
+});
