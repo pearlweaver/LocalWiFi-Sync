@@ -287,6 +287,39 @@ def test_join_requires_matching_folder_name(login):
     assert ok.status_code == 200 and ok.json() == {"network_id": 1, "role": "user"}
 
 
+def test_discover_lists_visible_networks_only(login):
+    admin = login("admin@example.com")
+    other = login("other@example.com")
+    admin.post(f"{A}/networks", json={"name": "Public", "description": "open", "folder": "/srv/sync"})
+    admin.post(f"{A}/networks", json={"name": "Secret", "folder": "/srv/sync", "visible": False})
+    rows = other.get(f"{A}/networks/discover").json()
+    assert [r["name"] for r in rows] == ["Public"]
+    assert rows[0] == {"id": 1, "name": "Public", "description": "open", "folder_name": "sync", "member_count": 1, "requested": False}
+    assert admin.get(f"{A}/networks/discover").json() == []
+
+
+def test_join_request_rules_and_pending_flag(login, make_client):
+    admin = login("admin@example.com")
+    joiner = login("joiner@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    admin.post(f"{A}/networks", json={"name": "Secret", "folder": "/srv/SyncShare", "visible": False})
+    assert make_client().get(f"{A}/networks/discover").status_code == 401
+    assert make_client().post(f"{A}/networks/1/join-requests", json={"folder": "SyncShare"}).status_code == 401
+    assert joiner.post(f"{A}/networks/999/join-requests", json={"folder": "SyncShare"}).status_code == 404
+    mismatch = joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/Other"})
+    assert mismatch.status_code == 400 and mismatch.json()["error"] == "folder_mismatch"
+    ok = joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+    assert ok.status_code == 200 and ok.json() == {"network_id": 1, "status": "pending"}
+    dup = joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+    assert dup.status_code == 400 and dup.json()["error"] == "request_pending"
+    assert joiner.get(f"{A}/networks/discover").json()[0]["requested"] is True
+    assert joiner.get(f"{A}/networks").json() == []
+    hidden = joiner.post(f"{A}/networks/2/join-requests", json={"folder": "/home/joe/SyncShare"})
+    assert hidden.status_code == 400 and hidden.json()["error"] == "network_not_visible"
+    admin_join = admin.post(f"{A}/networks/1/join-requests", json={"folder": "/srv/SyncShare"})
+    assert admin_join.status_code == 400 and admin_join.json()["error"] == "already_member"
+
+
 def test_invite_rules(login, db):
     admin = login("admin@example.com")
     u2 = login("u2@example.com")

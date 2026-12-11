@@ -180,6 +180,29 @@ class JoinOut(BaseModel):
     role: str
 
 
+class DiscoverItem(BaseModel):
+    id: int
+    name: str
+    description: Optional[str]
+    folder_name: str
+    member_count: int
+    requested: bool
+
+
+class JoinRequestIn(BaseModel):
+    folder: str = Field(max_length=1024)
+
+    @field_validator("folder")
+    @classmethod
+    def valid_folder(cls, v: str) -> str:
+        return check_folder(v)
+
+
+class JoinRequestOut(BaseModel):
+    network_id: int
+    status: str
+
+
 class InviteOut(BaseModel):
     token: str
     expires_at: str
