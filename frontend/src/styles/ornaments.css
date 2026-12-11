@@ -752,11 +752,46 @@ nav a:hover {
   margin: 0;
 }
 
+.networks-head {
+  text-align: center;
+  margin-bottom: 34px;
+}
+.head-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 32px;
+}
+.networks-head .head-row {
+  justify-content: center;
+  row-gap: 14px;
+  margin-bottom: 20px;
+}
+.networks-head .ribbon {
+  margin-left: 10px;
+}
 .networks-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
   gap: 14px;
-  margin: 0 0 28px;
+  margin: 0 0 8px;
+}
+.networks-actions .btn,
+.networks-actions .btn-ghost {
+  height: 52px;
+}
+.networks-actions .btn {
+  min-width: 230px;
+}
+.networks-page .state-grid {
+  grid-template-columns: 1fr;
+  max-width: 620px;
+  margin: 0 auto 8px;
+}
+.networks-page .network-list + .state-grid {
+  margin-top: 8px;
 }
 .network-list {
   list-style: none;
