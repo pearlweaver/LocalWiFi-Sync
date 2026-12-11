@@ -33,6 +33,7 @@ frontend/dist/
 # Logs
 *.log
 docs/superpowers/
+.opencode
 
 # My local phases, no need to commit
 docs/PHASE1.md 

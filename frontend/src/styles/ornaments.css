@@ -754,7 +754,7 @@ nav a:hover {
 }
 
 .networks-head {
-  text-align: center;
+  text-align: left;
   margin-bottom: 34px;
 }
 .head-row {
@@ -764,7 +764,7 @@ nav a:hover {
   margin-bottom: 32px;
 }
 .networks-head .head-row {
-  justify-content: center;
+  justify-content: flex-start;
   row-gap: 14px;
   margin-bottom: 20px;
 }
@@ -795,8 +795,8 @@ nav a:hover {
   margin-top: 8px;
 }
 .discover-head {
-  justify-content: center;
-  text-align: center;
+  justify-content: flex-start;
+  text-align: left;
   margin-top: 40px;
 }
 .network-list {
