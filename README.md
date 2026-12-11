@@ -4,9 +4,9 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
-- Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
+- Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
-- Web frontend (Vue 3): Phase 2 pages (Home, Register, Login, Account, Records, Forbidden, NotFound) are built and wired to the backend; the Networks and Conflicts pages are planned
+- Web frontend (Vue 3): Home, Register, Login, Account, Networks, Conflicts, Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission
 - HTTPS and containerized deployment: planned
 
 Only the features listed as working are built. The rest describe the design.
@@ -170,8 +170,11 @@ The full API contract, including request and response fields, error format, and 
 | GET | `/auth/me` | Current user and per-network roles |
 | POST | `/auth/change-password` | Change the password |
 | GET | `/networks` | List networks you belong to |
+| GET | `/networks/discover` | List visible networks you can request to join |
 | POST | `/networks` | Create a network; the caller becomes admin |
-| POST | `/networks/join` | Join with an invite token |
+| POST | `/networks/join` | Join with an invite token and a matching folder |
+| POST | `/networks/{network_id}/join-requests` | Request to join a visible network |
+| GET, POST | `/networks/{network_id}/admin/requests[/{id}]` | List pending join requests, approve or deny (admin only) |
 | POST | `/networks/{network_id}/admin/invites` | Create a single-use invite token (admin only) |
 | GET | `/networks/{network_id}/admin/conflicts` | List open conflicts (admin only) |
 | POST | `/networks/{network_id}/admin/conflicts/{id}/resolve` | Resolve a conflict with `main` or `other` (admin only) |
