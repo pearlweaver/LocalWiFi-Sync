@@ -29,7 +29,7 @@ async function submit() {
   try {
     await login(email.value, password.value);
     const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "";
-    await router.push(redirect.startsWith("/") ? redirect : "/records");
+    await router.push(redirect.startsWith("/") ? redirect : "/networks");
   } catch (error) {
     if (error instanceof ApiError && error.fields) {
       errors.value = error.fields;

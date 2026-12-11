@@ -31,8 +31,8 @@ function onTick() {
         <div class="auth-actions" style="justify-content: center">
           <template v-if="session.user">
             <span class="btn-wrap">
-              <RouterLink class="btn scalloped" to="/records">
-                Your records
+              <RouterLink class="btn scalloped" to="/networks">
+                Your networks
                 <i aria-hidden="true">→</i>
               </RouterLink>
             </span>
