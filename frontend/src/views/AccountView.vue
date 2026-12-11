@@ -93,7 +93,7 @@ onMounted(loadNetworks);
       <div class="wrap">
         <div class="acct-top">
           <div>
-            <SectionHeader title="ACCOUNT" id="account-title" />
+            <SectionHeader title="ACCOUNT" id="account-title" :level="1" />
             <p>Signed in as {{ profile.email }}</p>
             <p class="acct-name">{{ profile.name }}</p>
             <p v-if="createdDate" class="acct-created">Member since {{ createdDate }}</p>

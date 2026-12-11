@@ -33,6 +33,9 @@ export async function apiRequest(path, { method = "GET", body, signal } = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 403) {
+      window.dispatchEvent(new CustomEvent("api:forbidden"));
+    }
     throw new ApiError(
       response.status,
       payload?.error,
