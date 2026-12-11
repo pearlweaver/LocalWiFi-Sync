@@ -10,9 +10,12 @@ watch(
   () => route.fullPath,
   async () => {
     await nextTick();
+    window.scrollTo({ top: 0, behavior: "auto" });
     const main = document.getElementById("main");
-    if (main) main.focus({ preventScroll: true });
-    else window.scrollTo({ top: 0, behavior: "auto" });
+    if (main) {
+      main.setAttribute("tabindex", "-1");
+      main.focus({ preventScroll: true });
+    }
   },
 );
 </script>
