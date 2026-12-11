@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
+import App from "../App.vue";
 import router from "../router";
 import { clearSession, session } from "../session/session";
 import ForbiddenView from "./ForbiddenView.vue";
@@ -42,5 +43,15 @@ describe("routes", () => {
     const wrapper = mount(header, { global: { plugins: [router] } });
     const home = wrapper.findAll("a").find((link) => link.text() === "HOME");
     expect(home.attributes("aria-current")).toBe("page");
+  });
+
+  it("routes a forbidden API response to /forbidden", async () => {
+    await router.push("/");
+    await router.isReady();
+    const wrapper = mount(App, { global: { plugins: [router] } });
+    window.dispatchEvent(new CustomEvent("api:forbidden"));
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("forbidden");
+    wrapper.unmount();
   });
 });

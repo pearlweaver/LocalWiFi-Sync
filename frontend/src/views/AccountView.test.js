@@ -55,6 +55,14 @@ async function submitPassword(wrapper) {
 }
 
 describe("AccountView", () => {
+  it("renders the account page with a single h1", async () => {
+    const wrapper = mountAccount();
+    await flushPromises();
+    const headings = wrapper.findAll("h1");
+    expect(headings).toHaveLength(1);
+    expect(headings[0].text()).toContain("ACCOUNT");
+  });
+
   it("shows network names and roles from GET /networks", async () => {
     apiRequest.mockResolvedValue([
       { id: 1, name: "Home lab", role: "admin", member_count: 2, open_conflicts: 0 },
