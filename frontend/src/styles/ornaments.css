@@ -1238,25 +1238,14 @@ footer .chain-h {
   stroke-dasharray: 2 5;
   stroke-linecap: round;
 }
-.mesh-dots {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
+.mesh-dots circle {
+  fill: #2a2c35;
+  stroke: rgba(255, 255, 255, 0.55);
+  stroke-width: 5;
 }
-.mesh-dot {
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #2a2c35;
-  border: 3px solid rgba(255, 255, 255, 0.55);
-  transform: translate(-50%, -50%);
-  box-sizing: border-box;
-}
-.mesh-dot.hot {
-  background: #d81b60;
-  border-color: rgba(216, 27, 96, 0.3);
+.mesh-dots circle.hot {
+  fill: #d81b60;
+  stroke: rgba(216, 27, 96, 0.3);
 }
 .mesh-pulse {
   fill: none;
