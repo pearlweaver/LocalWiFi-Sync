@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from backend.db import get_db
 from backend.deps import current_user
 from backend.errors import ApiError
-from backend.models import Conflict, Invite, Membership, Network, User
-from backend.schemas import JoinIn, JoinOut, NetworkIn, NetworkListItem, NetworkOut
+from backend.models import Conflict, Invite, JoinRequest, Membership, Network, User
+from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkIn, NetworkListItem, NetworkOut
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -52,6 +52,82 @@ def list_networks(user: User = Depends(current_user), db: Session = Depends(get_
         }
         for row in rows
     ]
+
+
+@router.get("/discover", response_model=list[DiscoverItem])
+def discover(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
+    member_count = (
+        select(func.count())
+        .select_from(Membership)
+        .where(Membership.network_id == Network.id)
+        .correlate(Network)
+        .scalar_subquery()
+        .label("member_count")
+    )
+    requested = (
+        select(func.count())
+        .select_from(JoinRequest)
+        .where(
+            JoinRequest.network_id == Network.id,
+            JoinRequest.user_id == user.id,
+            JoinRequest.status == "pending",
+        )
+        .correlate(Network)
+        .scalar_subquery()
+        .label("requested")
+    )
+    rows = db.execute(
+        select(Network.id, Network.name, Network.description, Network.folder, member_count, requested)
+        .where(
+            Network.visible.is_(True),
+            ~select(Membership.network_id)
+            .where(Membership.network_id == Network.id, Membership.user_id == user.id)
+            .exists(),
+        )
+        .order_by(Network.id)
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "description": row.description,
+            "folder_name": folder_name(row.folder),
+            "member_count": row.member_count,
+            "requested": bool(row.requested),
+        }
+        for row in rows
+    ]
+
+
+@router.post("/{network_id}/join-requests", response_model=JoinRequestOut)
+def request_join(
+    network_id: int,
+    body: JoinRequestIn,
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    net = db.get(Network, network_id)
+    if net is None:
+        raise ApiError(404, "not_found", "network not found")
+    if db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == user.id)) is not None:
+        raise ApiError(400, "already_member", "already a member of this network")
+    if not net.visible:
+        raise ApiError(400, "network_not_visible", "this network only accepts invited members")
+    row = db.scalar(select(JoinRequest).where(JoinRequest.network_id == network_id, JoinRequest.user_id == user.id))
+    if row is not None and row.status == "pending":
+        raise ApiError(400, "request_pending", "a join request is already pending")
+    if folder_name(body.folder) != folder_name(net.folder):
+        raise ApiError(400, "folder_mismatch", "folder name must match the network folder")
+    if row is None:
+        db.add(JoinRequest(network_id=network_id, user_id=user.id, folder=body.folder))
+    else:
+        row.folder = body.folder
+        row.status = "pending"
+        row.created_at = datetime.now(timezone.utc)
+        row.decided_at = None
+        row.decided_by = None
+    db.commit()
+    return {"network_id": network_id, "status": "pending"}
 
 
 @router.post("", status_code=201, response_model=NetworkOut)
