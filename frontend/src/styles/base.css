@@ -1,1 +1,112 @@
-/* Base styles are filled in Task 5. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+  scroll-padding-top: 96px;
+}
+
+body {
+  font-family: var(--f-body);
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cpath d='M48 0L96 48L48 96L0 48Z' fill='none' stroke='%23000000' stroke-opacity='0.042' stroke-width='0.9'/%3E%3Cpath d='M48 41.5L49.4 46.6L54.5 48L49.4 49.4L48 54.5L46.6 49.4L41.5 48L46.6 46.6Z' fill='%23000000' fill-opacity='0.055'/%3E%3C/svg%3E");
+  background-size: 160px 160px, 96px 96px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+code {
+  font-family: var(--f-mono);
+  font-size: 0.9em;
+  color: var(--text-display);
+}
+:focus-visible {
+  outline: 2px dotted var(--magenta);
+  outline-offset: 3px;
+}
+main[tabindex="-1"]:focus,
+section[tabindex="-1"]:focus,
+.split[tabindex="-1"]:focus {
+  outline: none;
+}
+
+main {
+  position: relative;
+}
+
+.skip-link {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 100;
+  padding: 12px 18px;
+  background: var(--text-primary);
+  color: #fff;
+  font: 700 13px var(--f-display);
+  letter-spacing: 0.06em;
+}
+.skip-link:focus {
+  top: 16px;
+}
+
+.wrap {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 clamp(24px, 6vw, 80px);
+  position: relative;
+}
+
+section {
+  padding: 84px 0;
+  position: relative;
+}
+
+h2 {
+  font-family: var(--f-display);
+  font-size: clamp(34px, 4vw, 44px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-display);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.cap {
+  font-family: var(--f-script);
+  font-size: 1.65em;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #252830;
+  margin-right: -0.04em;
+  line-height: 0;
+  font-weight: 400;
+}
+
+.center {
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+    animation: none !important;
+  }
+}
