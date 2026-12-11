@@ -1,11 +1,21 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 const props = defineProps({
   pulseKey: { type: Number, default: 0 },
 });
 
+const frame = ref(null);
 const pulse = ref(null);
+const size = ref({ w: 0, h: 0 });
+let observer = null;
+
+function measure() {
+  const el = frame.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  size.value = { w: rect.width, h: rect.height };
+}
 
 function runPulse() {
   const node = pulse.value;
@@ -16,19 +26,37 @@ function runPulse() {
 }
 
 watch(() => props.pulseKey, runPulse);
-onMounted(runPulse);
 
-const meshPoints = computed(() =>
-  Array.from({ length: 7 }, (_, index) => ({
-    x: ((index + 0.5) / 7) * 100,
-    y: 64,
+onMounted(() => {
+  measure();
+  runPulse();
+  if (typeof ResizeObserver !== "undefined" && frame.value) {
+    observer = new ResizeObserver(measure);
+    observer.observe(frame.value);
+  } else {
+    window.addEventListener("resize", measure);
+  }
+});
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  window.removeEventListener("resize", measure);
+});
+
+const meshPoints = computed(() => {
+  const { w, h } = size.value;
+  return Array.from({ length: 7 }, (_, index) => ({
+    x: ((index + 0.5) / 7) * w,
+    y: h * 0.64,
     hot: index % 2 === 1,
-  })),
-);
+  }));
+});
 
 const meshPath = computed(() =>
   meshPoints.value.map((point, index) => `${index ? "L" : "M"}${point.x} ${point.y}`).join(" "),
 );
+
+const meshViewBox = computed(() => `0 0 ${size.value.w} ${size.value.h}`);
 </script>
 
 <template>
@@ -41,25 +69,26 @@ const meshPath = computed(() =>
       <div class="chain-v cv-l" aria-hidden="true"></div>
       <div class="chain-v cv-r" aria-hidden="true"></div>
 
-      <div class="hero-frame scalloped">
+      <div ref="frame" class="hero-frame scalloped">
         <div class="panels" aria-hidden="true">
           <div v-for="index in 7" :key="index"></div>
         </div>
 
         <div class="fade"></div>
-        <svg class="mesh" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <path class="mesh-line" :d="meshPath" vector-effect="non-scaling-stroke" />
-          <path ref="pulse" class="mesh-pulse" :d="meshPath" pathLength="100" vector-effect="non-scaling-stroke" />
+        <svg class="mesh" :viewBox="meshViewBox" aria-hidden="true" focusable="false">
+          <path class="mesh-line" :d="meshPath" />
+          <path ref="pulse" class="mesh-pulse" :d="meshPath" pathLength="100" />
+          <g class="mesh-dots">
+            <circle
+              v-for="(point, index) in meshPoints"
+              :key="index"
+              :cx="point.x"
+              :cy="point.y"
+              r="4"
+              :class="{ hot: point.hot }"
+            />
+          </g>
         </svg>
-        <div class="mesh-dots" aria-hidden="true">
-          <span
-            v-for="(point, index) in meshPoints"
-            :key="index"
-            class="mesh-dot"
-            :class="{ hot: point.hot }"
-            :style="{ left: `${point.x}%`, top: `${point.y}%` }"
-          ></span>
-        </div>
         <div class="chain-h c1" aria-hidden="true"></div>
 
         <div class="emblem">

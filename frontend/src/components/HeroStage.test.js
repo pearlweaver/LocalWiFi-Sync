@@ -9,9 +9,9 @@ describe("HeroStage", () => {
     expect(wrapper.findAll(".panels > div")).toHaveLength(7);
   });
 
-  it("renders seven round mesh dots, alternating hot", () => {
+  it("renders seven mesh dots as SVG circles, alternating hot", () => {
     const wrapper = mount(HeroStage);
-    const dots = wrapper.findAll(".mesh-dot");
+    const dots = wrapper.findAll(".mesh-dots circle");
     expect(dots).toHaveLength(7);
     expect(dots.filter((dot) => dot.classes("hot"))).toHaveLength(3);
   });
