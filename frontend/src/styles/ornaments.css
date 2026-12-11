@@ -341,6 +341,7 @@ nav a:hover {
   letter-spacing: -0.02em;
   color: #ffffff;
   line-height: 0.94;
+  text-transform: none;
   text-shadow: 0 4px 22px rgba(0, 0, 0, 0.55);
 }
 .emblem .word em {
@@ -799,7 +800,7 @@ nav a:hover {
   display: grid;
   gap: 18px;
   max-width: 880px;
-  margin: 0 auto;
+  margin: 0 auto 44px;
 }
 .network-card {
   border: 1px dotted var(--slate);
@@ -1122,6 +1123,7 @@ nav a:hover {
   gap: 16px;
   margin-bottom: 18px;
 }
+.drawer-head h2,
 .drawer-head h3 {
   font: 700 20px var(--f-display);
   letter-spacing: 0.04em;
@@ -1204,6 +1206,7 @@ nav a:hover {
   display: none;
 }
 .auth-shell h1,
+.auth-shell h2,
 .auth-shell h3 {
   font: 700 27px var(--f-display);
   letter-spacing: 0.04em;
