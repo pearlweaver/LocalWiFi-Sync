@@ -1,26 +1,22 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useRouter } from "vue-router";
 import FormField from "../components/FormField.vue";
 import RingButton from "../components/RingButton.vue";
 import ScallopedButton from "../components/ScallopedButton.vue";
 import SectionHeader from "../components/SectionHeader.vue";
-import StatePanel from "../components/StatePanel.vue";
-import StatusPill from "../components/StatusPill.vue";
-import { ApiError, apiRequest } from "../api/client";
+import { ApiError } from "../api/client";
 import { changePassword, logout, session, sessionExpiredRedirect } from "../session/session";
 
 const router = useRouter();
 
-const networks = ref([]);
-const networksState = ref("loading");
-const networksError = ref("");
-
+const passwordOpen = ref(false);
 const currentPassword = ref("");
 const newPassword = ref("");
 const passwordErrors = ref({});
 const passwordMessage = ref("");
 const passwordBusy = ref(false);
+const currentPasswordInput = ref(null);
 
 const profile = computed(() => session.user || {});
 
@@ -32,23 +28,13 @@ const createdDate = computed(() => {
   return parsed.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
 });
 
-function pillTone(role) {
-  return role === "admin" ? "gold" : "muted";
-}
-
-async function loadNetworks() {
-  networksState.value = "loading";
-  networksError.value = "";
-  try {
-    networks.value = await apiRequest("/networks");
-    networksState.value = networks.value.length ? "list" : "empty";
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
-      await router.push(sessionExpiredRedirect("/account"));
-      return;
-    }
-    networksError.value = error instanceof ApiError ? error.message : "The server did not answer.";
-    networksState.value = "error";
+async function togglePassword() {
+  passwordOpen.value = !passwordOpen.value;
+  passwordErrors.value = {};
+  passwordMessage.value = "";
+  if (passwordOpen.value) {
+    await nextTick();
+    currentPasswordInput.value?.focus();
   }
 }
 
@@ -83,8 +69,6 @@ async function onLogout() {
   await logout();
   await router.push("/");
 }
-
-onMounted(loadNetworks);
 </script>
 
 <template>
@@ -108,53 +92,22 @@ onMounted(loadNetworks);
                 </svg>
               </template>
             </RingButton>
+            <RingButton label="Change password" tone="magenta" :aria-expanded="String(passwordOpen)" aria-controls="password-form" @click="togglePassword">
+              <template #icon>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false">
+                  <rect x="4" y="11" width="16" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </template>
+            </RingButton>
           </div>
         </div>
       </div>
     </section>
 
-    <section aria-labelledby="memberships-title">
+    <section v-if="passwordOpen" aria-labelledby="password-title">
       <div class="wrap">
-        <SectionHeader title="NETWORKS" id="memberships-title" ribbon="Your memberships" />
-
-        <div v-if="networksState === 'loading'" class="state-grid">
-          <StatePanel state="loading" title="Loading networks" />
-        </div>
-        <div v-else-if="networksState === 'error'" class="state-grid">
-          <StatePanel
-            state="error"
-            title="Couldn’t load networks"
-            :message="networksError"
-            action-label="Try again"
-            @action="loadNetworks"
-          />
-        </div>
-        <div v-else-if="networksState === 'empty'" class="state-grid">
-          <StatePanel
-            state="empty"
-            title="No networks yet"
-            message="Create or join a network and it will appear here with your role."
-          />
-        </div>
-        <ul v-else class="membership-list">
-          <li v-for="network in networks" :key="network.id" class="membership-row">
-            <div>
-              <h3>{{ network.name }}</h3>
-              <p class="row-sub">
-                {{ network.member_count }} {{ network.member_count === 1 ? "member" : "members" }}
-                · {{ network.open_conflicts }} open
-                {{ network.open_conflicts === 1 ? "conflict" : "conflicts" }}
-              </p>
-            </div>
-            <StatusPill :tone="pillTone(network.role)">{{ network.role }}</StatusPill>
-          </li>
-        </ul>
-      </div>
-    </section>
-
-    <section aria-labelledby="password-title">
-      <div class="wrap">
-        <div class="auth-shell">
+        <div id="password-form" class="auth-shell">
           <h2 id="password-title"><span class="cap">C</span>HANGE PASSWORD</h2>
           <p class="auth-note">Use at least 12 characters for the new password.</p>
 
@@ -162,6 +115,7 @@ onMounted(loadNetworks);
             <div class="auth-fields">
               <FormField
                 id="current-password"
+                ref="currentPasswordInput"
                 v-model="currentPassword"
                 label="Current password"
                 type="password"

@@ -96,6 +96,7 @@ async function loadDiscover() {
 }
 
 async function openCreate() {
+  joinOpen.value = false;
   createOpen.value = true;
   createErrors.value = {};
   createFormError.value = "";
@@ -185,6 +186,7 @@ async function submitRequest() {
 }
 
 async function openJoin() {
+  createOpen.value = false;
   joinToken.value = "";
   joinFolder.value = "";
   joinErrors.value = {};
@@ -273,31 +275,33 @@ onMounted(() => {
 <template>
   <main id="main">
     <section class="page-section">
-      <div class="wrap">
-        <SectionHeader title="NETWORKS" id="networks-title" :level="1" ribbon="Your memberships" />
+      <div class="wrap networks-page">
+        <div class="networks-head">
+          <SectionHeader title="NETWORKS" id="networks-title" :level="1" ribbon="Your memberships" />
 
-        <div class="networks-actions">
-          <ScallopedButton
-            id="open-create-network"
-            ref="createOpener"
-            :aria-expanded="String(createOpen)"
-            aria-controls="network-drawer"
-            @click="openCreate"
-          >
-            Create network
-            <i aria-hidden="true">+</i>
-          </ScallopedButton>
-          <button
-            id="open-join-invite"
-            ref="joinOpener"
-            class="btn-ghost"
-            type="button"
-            :aria-expanded="String(joinOpen)"
-            aria-controls="join-drawer"
-            @click="openJoin"
-          >
-            Join by invite
-          </button>
+          <div class="networks-actions">
+            <ScallopedButton
+              id="open-create-network"
+              ref="createOpener"
+              :aria-expanded="String(createOpen)"
+              aria-controls="network-drawer"
+              @click="openCreate"
+            >
+              Create network
+              <i aria-hidden="true">+</i>
+            </ScallopedButton>
+            <button
+              id="open-join-invite"
+              ref="joinOpener"
+              class="btn-ghost"
+              type="button"
+              :aria-expanded="String(joinOpen)"
+              aria-controls="join-drawer"
+              @click="openJoin"
+            >
+              Join by invite
+            </button>
+          </div>
         </div>
 
         <div v-if="listState === 'loading'" class="state-grid">
@@ -355,81 +359,6 @@ onMounted(() => {
             </div>
           </li>
         </ul>
-
-        <SectionHeader title="DISCOVER" id="discover-title" :level="2" ribbon="Visible on this LAN" />
-        <div v-if="discoverState === 'loading'" class="state-grid">
-          <StatePanel state="loading" title="Looking for networks" />
-        </div>
-        <div v-else-if="discoverState === 'error'" class="state-grid">
-          <StatePanel
-            state="error"
-            title="Couldn’t load discoverable networks"
-            :message="discoverError"
-            action-label="Try again"
-            @action="loadDiscover"
-          />
-        </div>
-        <div v-else-if="discoverState === 'empty'" class="state-grid">
-          <StatePanel
-            state="empty"
-            title="No visible networks"
-            message="Networks shared by others on this server appear here. Join a hidden one with an invite."
-          />
-        </div>
-        <ul v-else class="network-list">
-          <li v-for="item in discoverItems" :key="item.id" class="network-card">
-            <div>
-              <h3>{{ item.name }}</h3>
-              <p v-if="item.description" class="network-description">{{ item.description }}</p>
-              <p class="network-meta">
-                Folder: {{ item.folder_name }}
-                · {{ item.member_count }} {{ item.member_count === 1 ? "member" : "members" }}
-              </p>
-            </div>
-            <div class="network-card-actions">
-              <StatusPill v-if="item.requested" tone="gold">Pending</StatusPill>
-              <button
-                v-else
-                :id="`request-join-${item.id}`"
-                class="btn-ghost"
-                type="button"
-                @click="openRequest(item)"
-              >
-                Request to join
-              </button>
-            </div>
-          </li>
-        </ul>
-
-        <div v-show="requestOpen" id="request-drawer" class="drawer">
-          <div class="drawer-head">
-            <h2>Request to join {{ requestTarget?.name }}</h2>
-            <button class="btn-ghost" type="button" @click="closeRequest">Close</button>
-          </div>
-          <form id="request-form" novalidate @submit.prevent="submitRequest">
-            <div class="drawer-fields-2">
-              <FormField
-                id="request-folder"
-                ref="requestFolderInput"
-                v-model="requestFolder"
-                label="Your folder"
-                :hint="`Must be named ${requestTarget?.folder_name ?? ''}, with the same files or none.`"
-                :error="requestErrors.folder"
-                required
-              />
-            </div>
-            <p v-if="requestFormError" class="form-status err" role="status" aria-live="polite">
-              {{ requestFormError }}
-            </p>
-            <div class="auth-actions">
-              <ScallopedButton type="submit" :disabled="requesting">
-                {{ requesting ? "Requesting…" : "Send request" }}
-                <i aria-hidden="true">→</i>
-              </ScallopedButton>
-            </div>
-          </form>
-        </div>
-
         <div v-show="joinOpen" id="join-drawer" class="drawer">
           <div class="drawer-head">
             <h2>Join by invite</h2>
@@ -565,6 +494,81 @@ onMounted(() => {
             </div>
           </form>
         </div>
+
+        <SectionHeader title="DISCOVER" id="discover-title" :level="2" ribbon="Visible on this LAN" />
+        <div v-if="discoverState === 'loading'" class="state-grid">
+          <StatePanel state="loading" title="Looking for networks" />
+        </div>
+        <div v-else-if="discoverState === 'error'" class="state-grid">
+          <StatePanel
+            state="error"
+            title="Couldn’t load discoverable networks"
+            :message="discoverError"
+            action-label="Try again"
+            @action="loadDiscover"
+          />
+        </div>
+        <div v-else-if="discoverState === 'empty'" class="state-grid">
+          <StatePanel
+            state="empty"
+            title="No visible networks"
+            message="Networks shared by others on this server appear here. Join a hidden one with an invite."
+          />
+        </div>
+        <ul v-else class="network-list">
+          <li v-for="item in discoverItems" :key="item.id" class="network-card">
+            <div>
+              <h3>{{ item.name }}</h3>
+              <p v-if="item.description" class="network-description">{{ item.description }}</p>
+              <p class="network-meta">
+                Folder: {{ item.folder_name }}
+                · {{ item.member_count }} {{ item.member_count === 1 ? "member" : "members" }}
+              </p>
+            </div>
+            <div class="network-card-actions">
+              <StatusPill v-if="item.requested" tone="gold">Pending</StatusPill>
+              <button
+                v-else
+                :id="`request-join-${item.id}`"
+                class="btn-ghost"
+                type="button"
+                @click="openRequest(item)"
+              >
+                Request to join
+              </button>
+            </div>
+          </li>
+        </ul>
+
+        <div v-show="requestOpen" id="request-drawer" class="drawer">
+          <div class="drawer-head">
+            <h2>Request to join {{ requestTarget?.name }}</h2>
+            <button class="btn-ghost" type="button" @click="closeRequest">Close</button>
+          </div>
+          <form id="request-form" novalidate @submit.prevent="submitRequest">
+            <div class="drawer-fields-2">
+              <FormField
+                id="request-folder"
+                ref="requestFolderInput"
+                v-model="requestFolder"
+                label="Your folder"
+                :hint="`Must be named ${requestTarget?.folder_name ?? ''}, with the same files or none.`"
+                :error="requestErrors.folder"
+                required
+              />
+            </div>
+            <p v-if="requestFormError" class="form-status err" role="status" aria-live="polite">
+              {{ requestFormError }}
+            </p>
+            <div class="auth-actions">
+              <ScallopedButton type="submit" :disabled="requesting">
+                {{ requesting ? "Requesting…" : "Send request" }}
+                <i aria-hidden="true">→</i>
+              </ScallopedButton>
+            </div>
+          </form>
+        </div>
+
       </div>
     </section>
   </main>

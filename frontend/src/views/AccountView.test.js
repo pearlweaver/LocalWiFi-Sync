@@ -2,14 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import router from "../router";
 import { ApiError } from "../api/client";
-import { apiRequest } from "../api/client";
 import { changePassword, clearSession, logout, session } from "../session/session";
 import AccountView from "./AccountView.vue";
-
-vi.mock("../api/client", async (importOriginal) => {
-  const actual = await importOriginal();
-  return { ...actual, apiRequest: vi.fn() };
-});
 
 vi.mock("../session/session", async (importOriginal) => {
   const actual = await importOriginal();
@@ -27,18 +21,20 @@ beforeEach(async () => {
   clearSession();
   session.user = user;
   session.ready = true;
-  apiRequest.mockReset();
-  apiRequest.mockImplementation((path) =>
-    path === "/networks"
-      ? Promise.resolve([])
-      : Promise.reject(new ApiError(401, "not_authenticated", "login required")),
-  );
   changePassword.mockReset();
   logout.mockReset();
   logout.mockImplementation(async () => {
     session.user = null;
     session.ready = true;
   });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "not_authenticated", message: "login required" }),
+    }),
+  );
   await router.push("/account");
   await router.isReady();
 });
@@ -47,7 +43,12 @@ function mountAccount() {
   return mount(AccountView, { global: { plugins: [router] } });
 }
 
+async function openPasswordForm(wrapper) {
+  await wrapper.get("[aria-label='Change password']").trigger("click");
+}
+
 async function submitPassword(wrapper) {
+  await openPasswordForm(wrapper);
   await wrapper.get("#current-password").setValue("old-password-12");
   await wrapper.get("#new-password").setValue("new-password-12");
   await wrapper.get("form").trigger("submit");
@@ -63,33 +64,20 @@ describe("AccountView", () => {
     expect(headings[0].text()).toContain("ACCOUNT");
   });
 
-  it("shows network names and roles from GET /networks", async () => {
-    apiRequest.mockResolvedValue([
-      { id: 1, name: "Home lab", role: "admin", member_count: 2, open_conflicts: 0 },
-    ]);
+  it("does not render a networks section", async () => {
     const wrapper = mountAccount();
     await flushPromises();
-    expect(apiRequest).toHaveBeenCalledWith("/networks");
-    expect(wrapper.text()).toContain("Home lab");
-    expect(wrapper.text()).toContain("admin");
-    expect(wrapper.text()).toContain("Alice Rahman");
+    expect(wrapper.text()).not.toContain("Your memberships");
+    expect(wrapper.find("#memberships-title").exists()).toBe(false);
   });
 
-  it("shows an empty membership state", async () => {
+  it("keeps the password form closed until the ring button is pressed", async () => {
     const wrapper = mountAccount();
     await flushPromises();
-    expect(wrapper.text()).toContain("No networks yet");
-  });
-
-  it("shows a retryable membership error", async () => {
-    apiRequest.mockRejectedValue(new ApiError(500, "internal_error", "unexpected server error"));
-    const wrapper = mountAccount();
-    await flushPromises();
-    expect(wrapper.get("[role='alert']").text()).toContain("Couldn’t load networks");
-    apiRequest.mockResolvedValue([{ id: 1, name: "Home lab", role: "admin", member_count: 1, open_conflicts: 0 }]);
-    await wrapper.get("[role='alert'] button").trigger("click");
-    await flushPromises();
-    expect(wrapper.text()).toContain("Home lab");
+    expect(wrapper.find("#current-password").exists()).toBe(false);
+    await openPasswordForm(wrapper);
+    expect(wrapper.find("#current-password").exists()).toBe(true);
+    expect(wrapper.find("#new-password").exists()).toBe(true);
   });
 
   it("maps invalid_credentials to the current-password field", async () => {

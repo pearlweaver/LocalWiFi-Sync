@@ -266,3 +266,29 @@ describe("NetworksView admin requests", () => {
     expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeUndefined();
   });
 });
+
+describe("NetworksView drawers", () => {
+  it("keeps only one of the create and join drawers open", async () => {
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#open-create-network").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("#network-drawer").attributes("style") ?? "").not.toContain("display: none");
+    await wrapper.get("#open-join-invite").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("#network-drawer").attributes("style")).toContain("display: none");
+    expect(wrapper.get("#join-drawer").attributes("style") ?? "").not.toContain("display: none");
+    await wrapper.get("#open-create-network").trigger("click");
+    await flushPromises();
+    expect(wrapper.get("#join-drawer").attributes("style")).toContain("display: none");
+    expect(wrapper.get("#network-drawer").attributes("style") ?? "").not.toContain("display: none");
+  });
+
+  it("renders the create drawer inside the networks section, before discover", async () => {
+    const wrapper = mountNetworks();
+    await flushPromises();
+    await wrapper.get("#open-create-network").trigger("click");
+    const html = wrapper.html();
+    expect(html.indexOf('id="network-drawer"')).toBeLessThan(html.indexOf('id="discover-title"'));
+  });
+});
