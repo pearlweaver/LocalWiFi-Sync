@@ -275,6 +275,8 @@ frontend/src/
 4. The production build, copied to VM1.
 5. After Phase 2: Networks, Conflicts, and the live activity panel.
 
+Phase 2 is delivered in `frontend/`: Home, Register, Login, Account, Records, Forbidden, and NotFound are built and wired to the backend. Networks, Conflicts, and the live activity panel remain.
+
 ## Adaptation checklist
 
 - All brand imagery is replaced with original project art.

@@ -6,7 +6,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 - Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
-- Web frontend (Vue 3): planned
+- Web frontend (Vue 3): Phase 2 pages (Home, Register, Login, Account, Records, Forbidden, NotFound) are built and wired to the backend; the Networks and Conflicts pages are planned
 - HTTPS and containerized deployment: planned
 
 Only the features listed as working are built. The rest describe the design.
@@ -117,6 +117,16 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    ```
 
 5. Check the health endpoint at `http://127.0.0.1:8000/api/v1/health`.
+
+6. Run the web frontend in a second terminal:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Vite serves the app and proxies `/api` to `http://127.0.0.1:8000`. For a production bundle, run `npm run build` and serve `frontend/dist` with Nginx (not yet set up). The frontend tests run with `npm test -- --run`.
 
 ## Configuration
 
