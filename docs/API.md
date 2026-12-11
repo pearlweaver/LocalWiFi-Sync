@@ -203,6 +203,9 @@ Response `200`, ordered by network id:
   {
     "id": 1,
     "name": "Home lab",
+    "description": "Mesh for the lab laptops",
+    "folder": "/home/alice/SyncShare",
+    "visible": true,
     "role": "admin",
     "created_at": "2026-11-29T10:00:00Z",
     "member_count": 5,
@@ -213,6 +216,27 @@ Response `200`, ordered by network id:
 
 Rules: `role` is the caller's membership role. `member_count` counts members of the network. `open_conflicts` counts conflicts with `status = "open"`. The response contains only the caller's memberships, and is `200` with `[]` when the caller has none. No token returns `401`.
 
+### GET /networks/discover
+
+Lists visible networks the caller is not a member of, so they can request to join. Requires a valid token. Ordered by network id.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Home lab",
+    "description": "Mesh for the lab laptops",
+    "folder_name": "SyncShare",
+    "member_count": 5,
+    "requested": false
+  }
+]
+```
+
+`folder_name` is the last segment of the network folder; joining users must pick a folder with the same name. `requested` is `true` while the caller has a pending join request. Networks with `visible: false` never appear.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.
@@ -221,9 +245,14 @@ Request:
 
 ```json
 {
-  "name": "Home lab"
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true
 }
 ```
+
+Rules: `name` is 1–100 characters. `description` is optional (max 500). `folder` is required: the creator's folder where sync starts. `visible` defaults to `true`; when `false`, the network is hidden from discovery and people can only join with an invite.
 
 Response `201`:
 
@@ -231,21 +260,27 @@ Response `201`:
 {
   "id": 1,
   "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true,
   "role": "admin"
 }
 ```
 
 ### POST /networks/join
 
-Joins a network with an invite token. Requires a valid token.
+Joins a network with an invite token. Requires a valid token. Works for hidden and visible networks.
 
 Request:
 
 ```json
 {
-  "token": "the-invite-token"
+  "token": "the-invite-token",
+  "folder": "/home/bob/SyncShare"
 }
 ```
+
+The folder's last segment must match the network folder's last segment (case-sensitive, `/` and `\` both accepted), otherwise the join is rejected and the invite stays usable.
 
 Response `200`:
 
@@ -256,7 +291,30 @@ Response `200`:
 }
 ```
 
-Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, or already used. `400` with `error: "already_member"` if the caller already belongs to the network.
+Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, or already used. `400` with `error: "already_member"` if the caller already belongs to the network. `400` with `error: "folder_mismatch"` if the folder name differs.
+
+### POST /networks/{network_id}/join-requests
+
+Requests to join a visible network. Requires a valid token.
+
+Request:
+
+```json
+{
+  "folder": "/home/bob/SyncShare"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "network_id": 1,
+  "status": "pending"
+}
+```
+
+An admin of the network approves or denies the request. Errors: `404` if the network does not exist; `400` with `error: "already_member"`, `"network_not_visible"`, `"request_pending"`, or `"folder_mismatch"`. A denied request can be sent again with a new folder.
 
 ## Admin routes
 
@@ -274,6 +332,48 @@ Response `201`:
   "expires_at": "2026-11-30T10:00:00Z"
 }
 ```
+
+### GET /networks/{network_id}/admin/requests
+
+Lists pending join requests. Ordered by creation time.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 7,
+    "user_id": 2,
+    "user_name": "Joe",
+    "user_email": "joe@example.com",
+    "folder": "/home/joe/SyncShare",
+    "created_at": "2026-11-29T10:02:00Z"
+  }
+]
+```
+
+### POST /networks/{network_id}/admin/requests/{id}
+
+Approves or denies a pending join request. Approving adds the requester as a member with role `user`; if they already joined by invite, their membership is kept.
+
+Request:
+
+```json
+{
+  "approve": true
+}
+```
+
+Response `200`:
+
+```json
+{
+  "id": 7,
+  "status": "approved"
+}
+```
+
+`status` is `approved` or `denied`. Errors: `404` if the request is not in this network; `400` with `error: "already_decided"` if it was already handled.
 
 ### GET /networks/{network_id}/admin/conflicts
 
@@ -352,7 +452,7 @@ Record object:
 
 These rules decide which screen the client shows.
 
-- List routes (`GET /records` and `GET /networks/{network_id}/admin/conflicts`) return `200` with `[]` when there is nothing to show. They never return `404`, so an empty list is the empty state.
+- List routes (`GET /records`, `GET /networks/discover`, and `GET /networks/{network_id}/admin/conflicts`) return `200` with `[]` when there is nothing to show. They never return `404`, so an empty list is the empty state.
 - `401` sends the user to the login page. `403` shows the forbidden page. `404` means the requested id does not exist in the caller's scope.
 - A `400` response carries `error` and `message`, and validation errors also carry `fields`. Show each field's message under its input.
 - A `500` response, a dropped connection, or a rejected `fetch` is the error state, with a retry button. The body of a `500` response never includes internal details.
