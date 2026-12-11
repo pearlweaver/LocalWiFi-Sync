@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 const props = defineProps({
   id: { type: String, required: true },
@@ -15,12 +15,20 @@ defineEmits(["update:modelValue"]);
 
 const message = computed(() => props.error || props.hint);
 const messageId = computed(() => `${props.id}-msg`);
+const inputEl = ref(null);
+
+function focus() {
+  inputEl.value?.focus();
+}
+
+defineExpose({ focus });
 </script>
 
 <template>
   <div class="field">
     <label :for="id">{{ label }}</label>
     <input
+      ref="inputEl"
       :id="id"
       :type="type"
       :value="modelValue"

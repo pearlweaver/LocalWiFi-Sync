@@ -956,11 +956,30 @@ nav a:hover {
 .auth-shell[hidden] {
   display: none;
 }
+.auth-shell h1,
 .auth-shell h3 {
   font: 700 22px var(--f-display);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   margin-bottom: 6px;
+}
+.auth-link {
+  font: 600 12.5px var(--f-body);
+  color: var(--text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.auth-link:hover {
+  color: var(--magenta);
+}
+.form-status {
+  margin: 0 0 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.form-status.err {
+  color: var(--magenta);
 }
 .auth-shell .auth-note {
   font-size: 13px;
