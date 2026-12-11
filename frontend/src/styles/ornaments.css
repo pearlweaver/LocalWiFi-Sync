@@ -726,6 +726,42 @@ nav a:hover {
   transform: rotate(45deg);
   vertical-align: middle;
 }
+.acct-name {
+  margin-top: 8px;
+  font: 700 20px var(--f-display);
+  letter-spacing: 0.02em;
+}
+.acct-created {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.membership-list {
+  list-style: none;
+  display: grid;
+  gap: 0;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.membership-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: 22px 10px;
+  border-bottom: var(--rule);
+}
+.membership-row:last-child {
+  border-bottom: 0;
+}
+.membership-row h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.membership-row .pill {
+  margin: 0;
+}
 
 .rings {
   display: flex;
