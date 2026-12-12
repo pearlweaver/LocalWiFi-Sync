@@ -83,7 +83,10 @@ def test_file_receiver_writes_only_after_a_hash_match(tmp_path):
     h = hashlib.sha256(data).hexdigest()
     recv = FileReceiver(tmp_path)
     chunk = {"path": "notes.txt", "version": 1, "hash": h, "seq": 0, "last": True, "data": base64.b64encode(data).decode()}
-    assert recv.feed(chunk) == target
+    temp = recv.feed(chunk)
+    assert temp is not None and temp.parent == tmp_path and temp.name.startswith(".lwsync-tmp-")
+    assert not target.exists()
+    temp.replace(target)
     assert target.read_bytes() == data
     assert not list(tmp_path.glob(".lwsync-tmp-*"))
 
