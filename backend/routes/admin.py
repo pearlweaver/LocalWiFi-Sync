@@ -73,12 +73,20 @@ def apply_decision(db: Session, network_id: int, request_id: int, approve: bool,
     if claim.rowcount != 1:
         db.rollback()
         raise ApiError(400, "already_decided", "join request was already decided")
+    log_activity(
+        db,
+        network_id,
+        "request_approved" if approve else "request_denied",
+        actor_user_id=admin_id,
+        subject_user_id=req.user_id,
+    )
     if approve:
         exists = db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == req.user_id))
         if exists is None:
             try:
                 with db.begin_nested():
                     db.add(Membership(network_id=network_id, user_id=req.user_id, role="user"))
+                log_activity(db, network_id, "member_joined", actor_user_id=req.user_id)
             except IntegrityError:
                 pass
     db.commit()
@@ -103,6 +111,7 @@ def create_invite(network_id: int, row: Membership = Depends(admin_of), db: Sess
     token = new_invite_token()
     expires = datetime.now(timezone.utc) + timedelta(hours=INVITE_EXPIRE_HOURS)
     db.add(Invite(network_id=network_id, token_hash=hash_token(token), created_by=row.user_id, expires_at=expires))
+    log_activity(db, network_id, "invite_created", actor_user_id=row.user_id)
     db.commit()
     return {"token": token, "expires_at": iso(expires)}
 
