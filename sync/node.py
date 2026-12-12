@@ -89,6 +89,8 @@ class SyncNode:
         self._desired_peers = list(config.peers)
         self._sent_changes: dict[str, dict] = {}
         self._pending: dict[str, dict] = {}
+        self._peer_threads: list[threading.Thread] = []
+        self._peer_threads_lock = threading.Lock()
 
     # ---- lifecycle -------------------------------------------------
     @property
@@ -128,6 +130,11 @@ class SyncNode:
             self.peers.clear()
         for peer in peers:
             peer.close()
+        with self._peer_threads_lock:
+            peer_threads = list(self._peer_threads)
+            self._peer_threads.clear()
+        for thread in peer_threads:
+            thread.join(timeout=3)
         for thread in self._threads:
             thread.join(timeout=3)
         self._threads = []
@@ -147,7 +154,13 @@ class SyncNode:
             except OSError:
                 break
             peer = PeerConnection(conn, self, addr, outbound=False)
-            threading.Thread(target=self._run_peer, args=(peer,), daemon=True).start()
+            self._spawn_peer(peer)
+
+    def _spawn_peer(self, peer: PeerConnection) -> None:
+        thread = threading.Thread(target=self._run_peer, args=(peer,), daemon=True)
+        with self._peer_threads_lock:
+            self._peer_threads.append(thread)
+        thread.start()
 
     def _dial_loop(self) -> None:
         next_attempt: dict[tuple[str, int], float] = {}
@@ -167,7 +180,7 @@ class SyncNode:
                 except OSError:
                     continue
                 peer = PeerConnection(sock, self, addr, outbound=True)
-                threading.Thread(target=self._run_peer, args=(peer,), daemon=True).start()
+                self._spawn_peer(peer)
             self.stop_event.wait(0.05)
 
     def _run_peer(self, peer: PeerConnection) -> None:
