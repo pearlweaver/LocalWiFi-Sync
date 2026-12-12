@@ -304,6 +304,18 @@ Response `200`, admins first, then by joined date:
 
 Rules: `email` is returned only when the caller is an admin of the network (`null` otherwise). Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
 
+### DELETE /networks/{network_id}/members/{user_id}
+
+Removes a member from a network. Requires a valid token and the `admin` role in that network.
+
+Response `200`:
+
+```json
+{ "user_id": 2, "removed": true }
+```
+
+Rules: an admin cannot remove themselves (`400`, `cannot_remove_self`), which keeps at least one admin in the network. An unknown member id returns `404` (`not_found`). The removed user loses access to the network immediately; their files and sync history are untouched. Non-admins get `403`.
+
 ### GET /networks/{network_id}/activity
 
 Returns the latest activity for a network, newest first (at most 50 rows). Requires a valid token and membership of that network.
