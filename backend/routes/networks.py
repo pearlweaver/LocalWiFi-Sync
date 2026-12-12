@@ -7,7 +7,7 @@ from backend.db import get_db
 from backend.deps import admin_of, current_user, member_of
 from backend.errors import ApiError
 from backend.models import Conflict, Invite, JoinRequest, Membership, Network, User
-from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
+from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, MemberOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -121,6 +121,26 @@ def network_detail_payload(db: Session, net: Network, role: str) -> dict:
 def get_network(network_id: int, row: Membership = Depends(member_of), db: Session = Depends(get_db)) -> dict:
     net = db.get(Network, network_id)
     return network_detail_payload(db, net, row.role)
+
+
+@router.get("/{network_id}/members", response_model=list[MemberOut])
+def list_members(network_id: int, row: Membership = Depends(member_of), db: Session = Depends(get_db)) -> list[dict]:
+    rows = db.execute(
+        select(Membership, User)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.network_id == network_id)
+        .order_by(Membership.role, Membership.joined_at, Membership.user_id)
+    ).all()
+    return [
+        {
+            "user_id": m.user_id,
+            "name": u.name,
+            "role": m.role,
+            "joined_at": iso(m.joined_at),
+            "email": u.email if row.role == "admin" else None,
+        }
+        for m, u in rows
+    ]
 
 
 @router.post("/{network_id}/join-requests", response_model=JoinRequestOut)

@@ -339,6 +339,23 @@ def test_network_update_admin_only_and_partial(login):
     assert blank.json()["description"] is None
 
 
+def test_network_members_email_only_for_admin(login, make_client):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    outsider = login("outsider@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
+    assert make_client().get(f"{A}/networks/1/members").status_code == 401
+    assert outsider.get(f"{A}/networks/1/members").status_code == 403
+    admin_rows = admin.get(f"{A}/networks/1/members").json()
+    assert [r["role"] for r in admin_rows] == ["admin", "user"]
+    assert [r["email"] for r in admin_rows] == ["admin@example.com", "member@example.com"]
+    assert admin_rows[0]["name"] == "Test User" and admin_rows[0]["joined_at"]
+    member_rows = member.get(f"{A}/networks/1/members").json()
+    assert [r["email"] for r in member_rows] == [None, None]
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")

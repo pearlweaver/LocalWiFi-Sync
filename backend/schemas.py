@@ -215,6 +215,14 @@ class NetworkDetailOut(BaseModel):
     open_conflicts: int
 
 
+class MemberOut(BaseModel):
+    user_id: int
+    name: str
+    role: str
+    joined_at: str
+    email: Optional[str]
+
+
 class JoinOut(BaseModel):
     network_id: int
     role: str
