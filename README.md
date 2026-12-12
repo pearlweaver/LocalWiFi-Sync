@@ -30,10 +30,26 @@ flowchart LR
 ## How sync works
 
 - Nodes find each other with a UDP broadcast on a fixed port, then open a TCP connection on port 9000.
-- Nodes exchange a manifest of each file's path, size, modification time, and SHA-256 hash. Each node then requests the files it lacks or has out of date.
+- Every connection starts with a handshake that proves both nodes know the network's shared secret (`SYNC_SECRET`); a mismatch closes the connection before any file moves.
+- Nodes exchange a manifest of each file's path, version, size, base version, owning node, and SHA-256 hash. Each node then requests the files it lacks or has out of date.
 - A change reaches nodes that cannot see the editor directly, because peers relay it.
 - Each change carries a unique ID. Each node records the IDs it has already handled, so changes do not loop.
 - Received files are written to a temporary name and renamed only after the hash matches.
+- Deletions are tombstones: they carry a version, so a deleted file is not restored by a peer that still has it.
+- Each node keeps its manifest and handled change IDs in a state file outside the shared folder, so a restart does not replay old changes.
+
+### Running a sync node
+
+```bash
+python -m sync.node --folder /home/you/SyncShare --network-id 1 --port 9000 \
+    --peer 192.168.1.21:9000 --secret "$SYNC_SECRET"
+```
+
+`--node-id` defaults to the hostname, `--secret` to `SYNC_SECRET`, and
+`--state-dir` to `~/.localwifi-sync/node-<node-id>`. Every node of one network
+must use the same secret, network id, and folder name. UDP discovery is not
+built yet, so peers are listed with `--peer` (repeatable); the node retries
+each peer every few seconds.
 
 ## Conflict handling
 
