@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
+from backend.activity import log_activity
 from backend.db import get_db
 from backend.deps import admin_of, current_user, member_of
 from backend.errors import ApiError
@@ -205,6 +206,7 @@ def create_network(body: NetworkIn, user: User = Depends(current_user), db: Sess
     db.add(net)
     db.flush()
     db.add(Membership(network_id=net.id, user_id=user.id, role="admin"))
+    log_activity(db, net.id, "network_created", actor_user_id=user.id)
     db.commit()
     return {
         "id": net.id,
@@ -256,5 +258,6 @@ def update_network(
     net = db.get(Network, network_id)
     for field in fields:
         setattr(net, field, getattr(body, field))
+    log_activity(db, network_id, "network_updated", actor_user_id=row.user_id)
     db.commit()
     return network_detail_payload(db, net, row.role)
