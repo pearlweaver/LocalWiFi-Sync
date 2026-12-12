@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from backend.activity import log_activity
 from backend.config import INVITE_EXPIRE_HOURS, SERVER_NODE_ID
 from backend.db import get_db
 from backend.deps import admin_of
@@ -154,5 +155,6 @@ def resolve_conflict(
         )
     )
     conflict.status = "resolved"
+    log_activity(db, network_id, "conflict_resolved", actor_user_id=row.user_id, detail=conflict.path)
     db.commit()
     return {"id": conflict.id, "status": "resolved", "file_path": conflict.path, "new_version": old_version + 1}

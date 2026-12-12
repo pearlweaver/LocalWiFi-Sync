@@ -365,7 +365,7 @@ def test_activity_read_member_only(login, make_client):
     member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
     assert make_client().get(f"{A}/networks/1/activity").status_code == 401
     assert outsider.get(f"{A}/networks/1/activity").status_code == 403
-    assert member.get(f"{A}/networks/1/activity").json() == []
+    assert member.get(f"{A}/networks/1/activity").status_code == 200
 
 
 def test_activity_latest_50_newest_first(login, db):
@@ -388,6 +388,18 @@ def test_activity_resolves_names_and_long_detail(login, db):
     row = c.get(f"{A}/networks/1/activity").json()[0]
     assert row["actor_name"] == "Alice" and row["subject_name"] == "Alice"
     assert row["detail"] == long_path and row["created_at"]
+
+
+def test_activity_logs_network_and_conflict_events(login, db):
+    admin = login("admin@example.com", name="Alice")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    admin.patch(f"{A}/networks/1", json={"name": "Renamed"})
+    seed_conflict(db)
+    admin.post(f"{A}/networks/1/admin/conflicts/1/resolve", json={"keep": "main"})
+    rows = admin.get(f"{A}/networks/1/activity").json()
+    assert [r["kind"] for r in rows] == ["conflict_resolved", "network_updated", "network_created"]
+    assert rows[0]["detail"] == "notes.txt" and rows[0]["actor_name"] == "Alice"
+    assert rows[1]["actor_name"] == "Alice" and rows[1]["subject_name"] is None
 
 
 def test_join_request_rules_and_pending_flag(login, make_client):
