@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import NetworkDetailsCard from "../components/NetworkDetailsCard.vue";
 import NetworkMembers from "../components/NetworkMembers.vue";
+import NetworkRequests from "../components/NetworkRequests.vue";
 import SectionHeader from "../components/SectionHeader.vue";
 import StatePanel from "../components/StatePanel.vue";
 import { ApiError, apiRequest } from "../api/client";
@@ -36,9 +37,11 @@ async function loadMembers() {
   }
 }
 
-async function loadDetails() {
-  pageState.value = "loading";
-  pageError.value = "";
+async function loadDetails({ quiet = false } = {}) {
+  if (!quiet) {
+    pageState.value = "loading";
+    pageError.value = "";
+  }
   try {
     network.value = await apiRequest(`/networks/${route.params.id}`);
     pageState.value = "ready";
@@ -86,6 +89,11 @@ onMounted(loadDetails);
             :error="membersError"
             :is-admin="network.role === 'admin'"
             @retry="loadMembers"
+          />
+          <NetworkRequests
+            v-if="network.role === 'admin'"
+            :network-id="Number(route.params.id)"
+            @changed="loadDetails({ quiet: true })"
           />
         </template>
       </div>

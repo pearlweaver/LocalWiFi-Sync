@@ -36,9 +36,13 @@ function mountDetail() {
   return mount(NetworkDetailView, { global: { plugins: [router] } });
 }
 
-function mockApi({ network = detail, members = [], patch, patchError } = {}) {
+function mockApi({ network = detail, members = [], requests = [], patch, patchError } = {}) {
   apiRequest.mockImplementation((path, options) => {
     if (path === "/networks/1/members") return Promise.resolve(members);
+    if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
+      return Promise.resolve({ id: 7, status: "approved" });
+    }
+    if (path === "/networks/1/admin/requests") return Promise.resolve(requests);
     if (path === "/networks/1" && options?.method === "PATCH") {
       return patchError ? Promise.reject(patchError) : Promise.resolve(patch ?? network);
     }
@@ -136,5 +140,103 @@ describe("NetworkDetailView", () => {
     const wrapper = mountDetail();
     await flushPromises();
     expect(wrapper.text()).toContain("alice@example.com");
+  });
+
+  it("lets an admin approve a request and refreshes counts and members", async () => {
+    const pending = {
+      id: 7,
+      user_id: 2,
+      user_name: "Bob",
+      user_email: "bob@example.com",
+      folder: "/home/bob/Sync",
+      created_at: "2026-12-02T10:00:00Z",
+    };
+    let requests = [pending];
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks/1") return Promise.resolve({ ...detail, role: "admin", member_count: requests.length + 1 });
+      if (path === "/networks/1/members") return Promise.resolve([]);
+      if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
+        requests = [];
+        return Promise.resolve({ id: 7, status: "approved" });
+      }
+      if (path === "/networks/1/admin/requests") return Promise.resolve(requests);
+      return Promise.resolve([]);
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Bob");
+    expect(wrapper.text()).toContain("/home/bob/Sync");
+    await wrapper.get("#approve-request-7").trigger("click");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/1/admin/requests/7", {
+      method: "POST",
+      body: { approve: true },
+    });
+    expect(wrapper.text()).toContain("No pending requests");
+    expect(apiRequest.mock.calls.filter(([path]) => path === "/networks/1/members")).toHaveLength(2);
+  });
+
+  it("shows the error when a request was already decided and reloads the list", async () => {
+    const pending = {
+      id: 7,
+      user_id: 2,
+      user_name: "Bob",
+      user_email: "bob@example.com",
+      folder: "/home/bob/Sync",
+      created_at: "2026-12-02T10:00:00Z",
+    };
+    let lists = 0;
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks/1") return Promise.resolve({ ...detail, role: "admin" });
+      if (path === "/networks/1/members") return Promise.resolve([]);
+      if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST")
+        return Promise.reject(new ApiError(400, "already_decided", "join request was already decided"));
+      if (path === "/networks/1/admin/requests") return Promise.resolve(lists++ === 0 ? [pending] : []);
+      return Promise.resolve([]);
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.get("#approve-request-7").trigger("click");
+    await flushPromises();
+    expect(wrapper.text()).toContain("join request was already decided");
+    expect(lists).toBe(2);
+  });
+
+  it("disables decision buttons while a decision is in flight", async () => {
+    const pending = {
+      id: 7,
+      user_id: 2,
+      user_name: "Bob",
+      user_email: "bob@example.com",
+      folder: "/home/bob/Sync",
+      created_at: "2026-12-02T10:00:00Z",
+    };
+    let release;
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks/1") return Promise.resolve({ ...detail, role: "admin" });
+      if (path === "/networks/1/members") return Promise.resolve([]);
+      if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
+        return new Promise((resolve) => {
+          release = resolve;
+        });
+      }
+      if (path === "/networks/1/admin/requests") return Promise.resolve([pending]);
+      return Promise.resolve([]);
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.get("#approve-request-7").trigger("click");
+    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeDefined();
+    expect(wrapper.get("#deny-request-7").attributes("disabled")).toBeDefined();
+    release({ id: 7, status: "approved" });
+    await flushPromises();
+    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeUndefined();
+  });
+
+  it("does not render requests for a non-admin", async () => {
+    apiRequest.mockImplementation((path) => Promise.resolve(path === "/networks/1" ? detail : []));
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.find("#requests-title").exists()).toBe(false);
   });
 });
