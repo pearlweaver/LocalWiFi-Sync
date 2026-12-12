@@ -196,6 +196,7 @@ def request_join(
         row.created_at = datetime.now(timezone.utc)
         row.decided_at = None
         row.decided_by = None
+    log_activity(db, network_id, "join_requested", actor_user_id=user.id)
     db.commit()
     return {"network_id": network_id, "status": "pending"}
 
@@ -237,6 +238,7 @@ def join_network(body: JoinIn, user: User = Depends(current_user), db: Session =
         db.rollback()
         raise ApiError(400, "invite_invalid", "invite token is invalid, expired, or already used")
     db.add(Membership(network_id=invite.network_id, user_id=user.id, role="user"))
+    log_activity(db, invite.network_id, "member_joined", actor_user_id=user.id)
     try:
         db.commit()
     except IntegrityError:

@@ -402,6 +402,36 @@ def test_activity_logs_network_and_conflict_events(login, db):
     assert rows[1]["actor_name"] == "Alice" and rows[1]["subject_name"] is None
 
 
+def test_activity_logs_membership_events(login):
+    admin = login("admin@example.com", name="Alice")
+    joiner = login("joiner@example.com", name="Bob")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    joiner.post(f"{A}/networks/1/join-requests", json={"folder": "/home/joe/SyncShare"})
+    request_id = admin.get(f"{A}/networks/1/admin/requests").json()[0]["id"]
+    admin.post(f"{A}/networks/1/admin/requests/{request_id}", json={"approve": True})
+    rows = admin.get(f"{A}/networks/1/activity").json()
+    kinds = [r["kind"] for r in rows]
+    assert kinds[:4] == ["member_joined", "request_approved", "join_requested", "invite_created"]
+    assert rows[1]["actor_name"] == "Alice" and rows[1]["subject_name"] == "Bob"
+    assert rows[0]["actor_name"] == "Bob" and rows[0]["subject_name"] is None
+    assert all(token not in (r["detail"] or "") for r in rows)
+
+
+def test_activity_does_not_claim_a_join_for_an_existing_member(login):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/SyncShare"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/1/join-requests", json={"folder": "/srv/SyncShare"})
+    request_id = admin.get(f"{A}/networks/1/admin/requests").json()[0]["id"]
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/SyncShare"})
+    admin.post(f"{A}/networks/1/admin/requests/{request_id}", json={"approve": True})
+    kinds = [r["kind"] for r in admin.get(f"{A}/networks/1/activity").json()]
+    assert kinds.count("member_joined") == 1
+    assert kinds[0] == "request_approved"
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")
