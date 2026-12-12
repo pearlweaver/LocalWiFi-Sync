@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import NetworkDetailsCard from "../components/NetworkDetailsCard.vue";
+import NetworkMembers from "../components/NetworkMembers.vue";
 import SectionHeader from "../components/SectionHeader.vue";
 import StatePanel from "../components/StatePanel.vue";
 import { ApiError, apiRequest } from "../api/client";
@@ -14,12 +15,34 @@ const network = ref(null);
 const pageState = ref("loading");
 const pageError = ref("");
 
+const members = ref([]);
+const membersState = ref("loading");
+const membersError = ref("");
+
+async function loadMembers() {
+  membersState.value = "loading";
+  membersError.value = "";
+  try {
+    members.value = await apiRequest(`/networks/${route.params.id}/members`);
+    membersState.value = members.value.length ? "list" : "empty";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await router.push(sessionExpiredRedirect(route.fullPath));
+      return;
+    }
+    if (error instanceof ApiError && error.status === 403) return;
+    membersError.value = error instanceof ApiError ? error.message : "The server did not answer.";
+    membersState.value = "error";
+  }
+}
+
 async function loadDetails() {
   pageState.value = "loading";
   pageError.value = "";
   try {
     network.value = await apiRequest(`/networks/${route.params.id}`);
     pageState.value = "ready";
+    await loadMembers();
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       await router.push(sessionExpiredRedirect(route.fullPath));
@@ -57,6 +80,13 @@ onMounted(loadDetails);
             <SectionHeader :title="network.name" id="network-detail-title" :level="1" :ribbon="network.role" />
           </div>
           <NetworkDetailsCard :network="network" @saved="network = $event" />
+          <NetworkMembers
+            :members="members"
+            :state="membersState"
+            :error="membersError"
+            :is-admin="network.role === 'admin'"
+            @retry="loadMembers"
+          />
         </template>
       </div>
     </section>
