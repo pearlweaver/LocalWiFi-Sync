@@ -41,8 +41,12 @@ async function loadMembers() {
   }
 }
 
+function onNetworkSaved(updated) {
+  network.value = updated;
+  activityKey.value += 1;
+}
+
 function onMemberRemoved() {
-  loadMembers();
   loadDetails({ quiet: true });
 }
 
@@ -92,7 +96,7 @@ onMounted(loadDetails);
           <div class="networks-head">
             <SectionHeader :title="network.name" id="network-detail-title" :level="1" :ribbon="network.role" />
           </div>
-          <NetworkDetailsCard :network="network" @saved="network = $event" />
+          <NetworkDetailsCard :network="network" @saved="onNetworkSaved" />
           <NetworkMembers
             :network-id="Number(route.params.id)"
             :members="members"

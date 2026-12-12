@@ -366,6 +366,20 @@ describe("NetworkDetailView", () => {
     expect(wrapper.text()).toContain("removed");
     expect(wrapper.text()).toContain("Bob");
     expect(wrapper.text()).toContain("notes.txt");
+    expect(apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity")).toHaveLength(1);
+    expect(wrapper.find(".activity-log").exists()).toBe(true);
+  });
+
+  it("reloads activity after a network edit", async () => {
+    mockApi({ network: { ...detail, role: "admin" }, patch: { ...detail, name: "Renamed", role: "admin" } });
+    const wrapper = mountDetail();
+    await flushPromises();
+    const before = apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity").length;
+    await wrapper.get("#edit-network").trigger("click");
+    await wrapper.get("#edit-network-form").trigger("submit");
+    await flushPromises();
+    const after = apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity").length;
+    expect(after).toBe(before + 1);
   });
 
   it("shows the activity empty state", async () => {
