@@ -304,6 +304,27 @@ Response `200`, admins first, then by joined date:
 
 Rules: `email` is returned only when the caller is an admin of the network (`null` otherwise). Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
 
+### GET /networks/{network_id}/activity
+
+Returns the latest activity for a network, newest first (at most 50 rows). Requires a valid token and membership of that network.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 12,
+    "kind": "member_removed",
+    "actor_name": "Alice Rahman",
+    "subject_name": "Bob Chen",
+    "detail": null,
+    "created_at": "2026-12-12T09:30:00Z"
+  }
+]
+```
+
+Rules: `kind` is one of `network_created`, `network_updated`, `invite_created`, `join_requested`, `request_approved`, `request_denied`, `member_joined`, `member_removed`, `conflict_resolved`. `actor_name`/`subject_name` are resolved user names (`null` when absent); `detail` carries a file path for conflict events. Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.

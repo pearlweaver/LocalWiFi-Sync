@@ -223,6 +223,15 @@ class MemberOut(BaseModel):
     email: Optional[str]
 
 
+class ActivityOut(BaseModel):
+    id: int
+    kind: str
+    actor_name: Optional[str]
+    subject_name: Optional[str]
+    detail: Optional[str]
+    created_at: str
+
+
 class JoinOut(BaseModel):
     network_id: int
     role: str
