@@ -3,6 +3,7 @@ import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import NetworkDetailsCard from "../components/NetworkDetailsCard.vue";
 import NetworkMembers from "../components/NetworkMembers.vue";
+import NetworkActivity from "../components/NetworkActivity.vue";
 import NetworkRequests from "../components/NetworkRequests.vue";
 import NetworkConflicts from "../components/NetworkConflicts.vue";
 import SectionHeader from "../components/SectionHeader.vue";
@@ -20,6 +21,8 @@ const pageError = ref("");
 const members = ref([]);
 const membersState = ref("loading");
 const membersError = ref("");
+
+const activityKey = ref(0);
 
 async function loadMembers() {
   membersState.value = "loading";
@@ -39,6 +42,7 @@ async function loadMembers() {
 }
 
 async function loadDetails({ quiet = false } = {}) {
+  activityKey.value += 1;
   if (!quiet) {
     pageState.value = "loading";
     pageError.value = "";
@@ -91,6 +95,7 @@ onMounted(loadDetails);
             :is-admin="network.role === 'admin'"
             @retry="loadMembers"
           />
+          <NetworkActivity :network-id="Number(route.params.id)" :refresh-key="activityKey" />
           <NetworkRequests
             v-if="network.role === 'admin'"
             :network-id="Number(route.params.id)"
