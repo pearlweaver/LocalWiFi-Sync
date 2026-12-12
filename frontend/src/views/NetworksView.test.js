@@ -190,83 +190,6 @@ describe("NetworksView discovery and join", () => {
   });
 });
 
-describe("NetworksView admin requests", () => {
-  const adminNetwork = {
-    id: 1,
-    name: "Home lab",
-    description: null,
-    folder: "/srv/SyncShare",
-    visible: true,
-    role: "admin",
-    member_count: 1,
-    open_conflicts: 0,
-  };
-
-  it("shows pending requests and approves one", async () => {
-    apiRequest.mockImplementation((path) => {
-      if (path === "/networks") return Promise.resolve([adminNetwork]);
-      if (path === "/networks/1/admin/requests") {
-        return Promise.resolve([
-          { id: 7, user_id: 2, user_name: "Joe", user_email: "joe@example.com", folder: "/home/joe/SyncShare", created_at: "2026-12-11T10:00:00Z" },
-        ]);
-      }
-      if (path === "/networks/1/admin/requests/7") return Promise.resolve({ id: 7, status: "approved" });
-      return Promise.resolve([]);
-    });
-    const wrapper = mountNetworks();
-    await flushPromises();
-    await wrapper.get("#manage-requests-1").trigger("click");
-    await flushPromises();
-    expect(wrapper.text()).toContain("Joe");
-    expect(wrapper.text()).toContain("/home/joe/SyncShare");
-    await wrapper.get("#approve-request-7").trigger("click");
-    await flushPromises();
-    expect(apiRequest).toHaveBeenCalledWith("/networks/1/admin/requests/7", {
-      method: "POST",
-      body: { approve: true },
-    });
-  });
-
-  it("only shows the requests button to admins", async () => {
-    apiRequest.mockResolvedValue([{ ...adminNetwork, role: "user", member_count: 2 }]);
-    const wrapper = mountNetworks();
-    await flushPromises();
-    expect(wrapper.find("#manage-requests-1").exists()).toBe(false);
-  });
-
-  it("disables decision buttons while a decision is in flight", async () => {
-    const request = {
-      id: 7,
-      user_id: 2,
-      user_name: "Joe",
-      user_email: "joe@example.com",
-      folder: "/home/joe/SyncShare",
-      created_at: "2026-12-11T10:00:00Z",
-    };
-    let release;
-    apiRequest.mockImplementation((path, options) => {
-      if (path === "/networks") return Promise.resolve([adminNetwork]);
-      if (path === "/networks/1/admin/requests") return Promise.resolve([request]);
-      if (options?.method === "POST") {
-        return new Promise((resolve) => {
-          release = resolve;
-        });
-      }
-      return Promise.resolve([]);
-    });
-    const wrapper = mountNetworks();
-    await flushPromises();
-    await wrapper.get("#manage-requests-1").trigger("click");
-    await flushPromises();
-    await wrapper.get("#approve-request-7").trigger("click");
-    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeDefined();
-    expect(wrapper.get("#deny-request-7").attributes("disabled")).toBeDefined();
-    release({ id: 7, status: "approved" });
-    await flushPromises();
-    expect(wrapper.get("#approve-request-7").attributes("disabled")).toBeUndefined();
-  });
-});
-
 describe("NetworksView drawers", () => {
   it("keeps only one of the create and join drawers open", async () => {
     const wrapper = mountNetworks();
@@ -290,5 +213,26 @@ describe("NetworksView drawers", () => {
     await wrapper.get("#open-create-network").trigger("click");
     const html = wrapper.html();
     expect(html.indexOf('id="network-drawer"')).toBeLessThan(html.indexOf('id="discover-title"'));
+  });
+});
+
+describe("NetworksView requests moved to the detail page", () => {
+  it("no longer renders the admin requests drawer", async () => {
+    apiRequest.mockResolvedValue([
+      {
+        id: 1,
+        name: "Home lab",
+        description: null,
+        folder: "/srv/sync",
+        visible: true,
+        role: "admin",
+        member_count: 1,
+        open_conflicts: 0,
+      },
+    ]);
+    const wrapper = mountNetworks();
+    await flushPromises();
+    expect(wrapper.find("#manage-requests-1").exists()).toBe(false);
+    expect(wrapper.find("#requests-drawer").exists()).toBe(false);
   });
 });
