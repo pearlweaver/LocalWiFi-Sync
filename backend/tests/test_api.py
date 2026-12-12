@@ -5,7 +5,7 @@ from sqlalchemy import select
 from backend.config import JWT_SECRET
 from backend.db import get_db
 from backend.main import app
-from backend.models import Change, Conflict, Invite, JoinRequest, Membership, Record, SyncFile, User
+from backend.models import Activity, Change, Conflict, Invite, JoinRequest, Membership, Record, SyncFile, User
 from backend.security import decrypt_text, hash_token
 from backend.tests.conftest import PASSWORD
 
@@ -354,6 +354,40 @@ def test_network_members_email_only_for_admin(login, make_client):
     assert admin_rows[0]["name"] == "Test User" and admin_rows[0]["joined_at"]
     member_rows = member.get(f"{A}/networks/1/members").json()
     assert [r["email"] for r in member_rows] == [None, None]
+
+
+def test_activity_read_member_only(login, make_client):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    outsider = login("outsider@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
+    assert make_client().get(f"{A}/networks/1/activity").status_code == 401
+    assert outsider.get(f"{A}/networks/1/activity").status_code == 403
+    assert member.get(f"{A}/networks/1/activity").json() == []
+
+
+def test_activity_latest_50_newest_first(login, db):
+    c = login("admin@example.com")
+    c.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    for i in range(55):
+        db.add(Activity(network_id=1, actor_user_id=1, kind="network_updated", detail=f"edit {i}"))
+    db.commit()
+    rows = c.get(f"{A}/networks/1/activity").json()
+    assert len(rows) == 50
+    assert rows[0]["detail"] == "edit 54" and rows[-1]["detail"] == "edit 5"
+
+
+def test_activity_resolves_names_and_long_detail(login, db):
+    c = login("admin@example.com", name="Alice")
+    c.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    long_path = "x" * 1024
+    db.add(Activity(network_id=1, actor_user_id=1, subject_user_id=1, kind="member_removed", detail=long_path))
+    db.commit()
+    row = c.get(f"{A}/networks/1/activity").json()[0]
+    assert row["actor_name"] == "Alice" and row["subject_name"] == "Alice"
+    assert row["detail"] == long_path and row["created_at"]
 
 
 def test_join_request_rules_and_pending_flag(login, make_client):

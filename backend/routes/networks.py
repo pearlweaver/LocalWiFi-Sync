@@ -2,12 +2,12 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from backend.db import get_db
 from backend.deps import admin_of, current_user, member_of
 from backend.errors import ApiError
-from backend.models import Conflict, Invite, JoinRequest, Membership, Network, User
-from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, MemberOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
+from backend.models import Activity, Conflict, Invite, JoinRequest, Membership, Network, User
+from backend.schemas import ActivityOut, DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, MemberOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -140,6 +140,31 @@ def list_members(network_id: int, row: Membership = Depends(member_of), db: Sess
             "email": u.email if row.role == "admin" else None,
         }
         for m, u in rows
+    ]
+
+
+@router.get("/{network_id}/activity", response_model=list[ActivityOut])
+def list_activity(network_id: int, row: Membership = Depends(member_of), db: Session = Depends(get_db)) -> list[dict]:
+    actor = aliased(User)
+    subject = aliased(User)
+    rows = db.execute(
+        select(Activity, actor.name, subject.name)
+        .outerjoin(actor, actor.id == Activity.actor_user_id)
+        .outerjoin(subject, subject.id == Activity.subject_user_id)
+        .where(Activity.network_id == network_id)
+        .order_by(Activity.id.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": a.id,
+            "kind": a.kind,
+            "actor_name": actor_name,
+            "subject_name": subject_name,
+            "detail": a.detail,
+            "created_at": iso(a.created_at),
+        }
+        for a, actor_name, subject_name in rows
     ]
 
 
