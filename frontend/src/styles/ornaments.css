@@ -799,6 +799,72 @@ nav a:hover {
   text-align: left;
   margin-top: 40px;
 }
+/* Network detail page */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 22px;
+  padding-bottom: 2px;
+  font: 13px var(--f-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  text-decoration: none;
+  border-bottom: 1px dotted var(--slate);
+}
+.back-link:hover {
+  color: var(--text-display);
+}
+.detail-section {
+  max-width: 880px;
+  margin: 0 auto 36px;
+}
+.detail-card {
+  border: 5px dotted var(--slate);
+  background: #ffffff;
+  padding: 26px 30px;
+}
+.detail-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.detail-card-head h2 {
+  font: 700 20px var(--f-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-display);
+}
+.detail-kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 22px;
+  margin: 0;
+  font-size: 14px;
+}
+.detail-kv dt {
+  padding-top: 2px;
+  font: 12px var(--f-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.detail-kv dd {
+  margin: 0;
+  color: var(--text-display);
+  overflow-wrap: anywhere;
+}
+.detail-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+}
+.detail-form {
+  margin-top: 22px;
+}
 .network-list {
   list-style: none;
   padding: 0;
