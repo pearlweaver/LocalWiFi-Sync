@@ -316,6 +316,29 @@ def test_network_detail_member_only(login, make_client, db):
     assert body["created_at"]
 
 
+def test_network_update_admin_only_and_partial(login):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "description": "mesh", "folder": "/srv/sync"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
+    assert member.patch(f"{A}/networks/1", json={"name": "Nope"}).status_code == 403
+    assert admin.patch(f"{A}/networks/999", json={"name": "Nope"}).status_code == 403
+    empty = admin.patch(f"{A}/networks/1", json={})
+    assert empty.status_code == 400 and empty.json()["error"] == "nothing_to_update"
+    assert admin.patch(f"{A}/networks/1", json={"name": "   "}).status_code == 400
+    assert admin.patch(f"{A}/networks/1", json={"name": None}).status_code == 400
+    assert admin.patch(f"{A}/networks/1", json={"visible": None}).status_code == 400
+    r = admin.patch(f"{A}/networks/1", json={"name": "Renamed", "visible": False})
+    assert r.status_code == 200
+    assert r.json()["name"] == "Renamed" and r.json()["visible"] is False
+    assert r.json()["description"] == "mesh" and r.json()["role"] == "admin"
+    cleared = admin.patch(f"{A}/networks/1", json={"description": None})
+    assert cleared.json()["description"] is None
+    blank = admin.patch(f"{A}/networks/1", json={"description": "   "})
+    assert blank.json()["description"] is None
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")

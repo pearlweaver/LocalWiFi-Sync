@@ -108,6 +108,34 @@ class NetworkIn(BaseModel):
         return check_folder(v)
 
 
+class NetworkUpdateIn(BaseModel):
+    name: Optional[str] = Field(default=None, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=500)
+    visible: Optional[bool] = None
+
+    @field_validator("name")
+    @classmethod
+    def valid_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            raise ValueError("must not be empty")
+        return check_name(v)
+
+    @field_validator("description")
+    @classmethod
+    def clean_description(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+    @field_validator("visible")
+    @classmethod
+    def valid_visible(cls, v: Optional[bool]) -> Optional[bool]:
+        if v is None:
+            raise ValueError("must be true or false")
+        return v
+
+
 class JoinIn(BaseModel):
     token: str = Field(min_length=1, max_length=200)
     folder: str = Field(max_length=1024)

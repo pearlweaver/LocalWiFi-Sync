@@ -259,6 +259,24 @@ Response `200`:
 
 Rules: `role` is the caller's membership role. Non-members and unknown network ids both return `403` (`not_a_member`), so the endpoint does not reveal which networks exist. No token returns `401`.
 
+### PATCH /networks/{network_id}
+
+Edits a network's details. Requires a valid token and the `admin` role in that network.
+
+Request (all fields optional; send only what changes):
+
+```json
+{
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "visible": true
+}
+```
+
+Rules: `name` is 1–100 characters and cannot be null. `description` is max 500; an explicit `null` or a blank string clears it. `visible` cannot be null. `folder` is not editable. An empty body returns `400` with `error: "nothing_to_update"`.
+
+Response `200` is the same shape as `GET /networks/{network_id}`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.
