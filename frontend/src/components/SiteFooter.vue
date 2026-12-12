@@ -2,6 +2,7 @@
 import { useRoute } from "vue-router";
 import { session } from "../session/session";
 import ChainRule from "./ChainRule.vue";
+import StippleDivider from "./StippleDivider.vue";
 
 const route = useRoute();
 
@@ -11,6 +12,7 @@ function current(path) {
 </script>
 
 <template>
+  <StippleDivider />
   <footer>
     <div class="fmark" aria-hidden="true">LocalWiFi-Sync</div>
     <div class="wrap">
