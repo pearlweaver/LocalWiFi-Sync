@@ -1411,39 +1411,27 @@ a.network-card:focus-visible {
   gap: 16px;
 }
 
-/* HALFTONE STIPPLE TRANSITION INTO DARK FOOTER */
-.wave-footer-wrap {
+/* GRANULAR STIPPLE TRANSITION INTO DARK FOOTER
+   The background is only a density map (a blurred, wave-shaped alpha ramp).
+   The #stipple-grain filter in StippleDivider.vue turns it into grain. */
+.stipple-divider {
   position: relative;
-  margin-top: 48px;
-  width: 100%;
-  height: 170px;
+  flex: none;
+  margin: 48px 0 -1px;
+  line-height: 0;
+}
+.stipple-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
   overflow: hidden;
 }
-.stipple-grain-layer {
-  position: absolute;
-  inset: 0;
-  background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Ccircle cx='6' cy='8' r='1.3' fill='%23141414'/%3E%3Ccircle cx='22' cy='14' r='0.9' fill='%23141414'/%3E%3Ccircle cx='40' cy='6' r='1.4' fill='%23141414'/%3E%3Ccircle cx='58' cy='18' r='1.1' fill='%23141414'/%3E%3Ccircle cx='78' cy='10' r='1.3' fill='%23141414'/%3E%3Ccircle cx='90' cy='24' r='1' fill='%23141414'/%3E%3Ccircle cx='14' cy='34' r='1.5' fill='%23141414'/%3E%3Ccircle cx='34' cy='30' r='1.1' fill='%23141414'/%3E%3Ccircle cx='52' cy='42' r='1.6' fill='%23141414'/%3E%3Ccircle cx='70' cy='36' r='1.2' fill='%23141414'/%3E%3Ccircle cx='86' cy='48' r='1.4' fill='%23141414'/%3E%3Ccircle cx='8' cy='58' r='1.2' fill='%23141414'/%3E%3Ccircle cx='26' cy='64' r='1.7' fill='%23141414'/%3E%3Ccircle cx='46' cy='58' r='1.3' fill='%23141414'/%3E%3Ccircle cx='64' cy='68' r='1.8' fill='%23141414'/%3E%3Ccircle cx='82' cy='62' r='1.4' fill='%23141414'/%3E%3Ccircle cx='16' cy='82' r='1.6' fill='%23141414'/%3E%3Ccircle cx='38' cy='86' r='1.9' fill='%23141414'/%3E%3Ccircle cx='56' cy='80' r='1.5' fill='%23141414'/%3E%3Ccircle cx='74' cy='88' r='1.7' fill='%23141414'/%3E%3Ccircle cx='92' cy='82' r='1.4' fill='%23141414'/%3E%3C/svg%3E");
-  background-size: 72px 72px;
-  -webkit-mask-image: linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.35) 38%, rgba(0, 0, 0, 0.85) 68%, #000 92%);
-  mask-image: linear-gradient(180deg, transparent 8%, rgba(0, 0, 0, 0.35) 38%, rgba(0, 0, 0, 0.85) 68%, #000 92%);
-}
-.stipple-density-layer {
-  position: absolute;
-  inset: 0;
-  background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Ccircle cx='8' cy='10' r='1.8' fill='%23141414'/%3E%3Ccircle cx='28' cy='6' r='1.6' fill='%23141414'/%3E%3Ccircle cx='48' cy='14' r='2' fill='%23141414'/%3E%3Ccircle cx='18' cy='28' r='2.1' fill='%23141414'/%3E%3Ccircle cx='38' cy='26' r='1.9' fill='%23141414'/%3E%3Ccircle cx='56' cy='32' r='2.2' fill='%23141414'/%3E%3Ccircle cx='10' cy='46' r='2.3' fill='%23141414'/%3E%3Ccircle cx='30' cy='48' r='2.1' fill='%23141414'/%3E%3Ccircle cx='50' cy='52' r='2.4' fill='%23141414'/%3E%3C/svg%3E");
-  background-size: 48px 48px;
-  -webkit-mask-image: linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.7) 72%, #000 95%);
-  mask-image: linear-gradient(180deg, transparent 36%, rgba(0, 0, 0, 0.7) 72%, #000 95%);
-}
-.stipple-wave-base {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  height: 76px;
-  display: block;
+.stipple-grain {
+  height: clamp(160px, 15vw, 280px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 260' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='40' x2='0' y2='235'%3E%3Cstop offset='0' stop-color='%23000' stop-opacity='.1'/%3E%3Cstop offset='.5' stop-color='%23000' stop-opacity='.42'/%3E%3Cstop offset='1' stop-color='%23000' stop-opacity='1'/%3E%3C/linearGradient%3E%3Cfilter id='b' x='-20%25' y='-40%25' width='140%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='46 30'/%3E%3C/filter%3E%3C/defs%3E%3Cpath filter='url(%23b)' fill='url(%23g)' d='M-240 118 C-60 66 160 50 330 86 S620 152 800 100 S1100 28 1260 64 S1560 118 1700 88 L1700 700 L-240 700Z'/%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: url(#stipple-grain);
 }
 
 footer {
