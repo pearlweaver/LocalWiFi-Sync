@@ -1,0 +1,180 @@
+import socket
+import time
+
+import pytest
+
+from sync.node import SyncConfig, SyncNode
+from sync.peer import FileReceiver
+
+
+def wait_for(predicate, timeout=10.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def make_config(tmp_path, node_id, port=0, secret="test-secret"):
+    folder = tmp_path / node_id / "share"
+    folder.mkdir(parents=True, exist_ok=True)
+    return SyncConfig(
+        node_id=node_id,
+        network_id=1,
+        folder=folder,
+        port=port,
+        peers=[],
+        secret=secret,
+        state_dir=tmp_path / node_id / "state",
+        scan_interval=0.05,
+    )
+
+
+def test_new_file_syncs_to_the_peer(tmp_path):
+    a = SyncNode(make_config(tmp_path, "alice-pc"))
+    b = SyncNode(make_config(tmp_path, "bob-laptop"))
+    b.start()
+    a.add_peer("127.0.0.1", b.listener_port())
+    a.start()
+    try:
+        (a.config.folder / "notes.txt").write_text("hello")
+        assert wait_for(lambda: (b.config.folder / "notes.txt").exists())
+        assert (b.config.folder / "notes.txt").read_text() == "hello"
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_edits_and_deletes_propagate(tmp_path):
+    a = SyncNode(make_config(tmp_path, "alice-pc"))
+    b = SyncNode(make_config(tmp_path, "bob-laptop"))
+    b.start()
+    a.add_peer("127.0.0.1", b.listener_port())
+    a.start()
+    try:
+        target = a.config.folder / "notes.txt"
+        target.write_text("v1")
+        peer_file = b.config.folder / "notes.txt"
+        assert wait_for(lambda: peer_file.exists() and peer_file.read_text() == "v1")
+        target.write_text("v2 changed")
+        assert wait_for(lambda: peer_file.exists() and peer_file.read_text() == "v2 changed")
+        target.unlink()
+        assert wait_for(lambda: not peer_file.exists())
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_same_version_conflict_is_symmetric(tmp_path):
+    port_a, port_b = free_port(), free_port()
+    a = SyncNode(make_config(tmp_path, "alice-pc", port=port_a))
+    b = SyncNode(make_config(tmp_path, "bob-laptop", port=port_b))
+    b.start()
+    a.add_peer("127.0.0.1", port_b)
+    a.start()
+    try:
+        notes_a = a.config.folder / "notes.txt"
+        notes_b = b.config.folder / "notes.txt"
+        notes_a.write_text("base")
+        assert wait_for(lambda: notes_b.exists() and "notes.txt" in b.state.files)
+    finally:
+        a.stop()
+        b.stop()
+
+    notes_a.write_text("from alice")
+    notes_b.write_text("from bob")
+
+    a2 = SyncNode(make_config(tmp_path, "alice-pc", port=port_a))
+    b2 = SyncNode(make_config(tmp_path, "bob-laptop", port=port_b))
+    b2.start()
+    a2.add_peer("127.0.0.1", port_b)
+    a2.start()
+    try:
+        notes_a = a2.config.folder / "notes.txt"
+        notes_b = b2.config.folder / "notes.txt"
+        assert wait_for(lambda: notes_a.read_text() == notes_b.read_text() == "from bob")
+        conflict_a = list(a2.config.folder.glob("notes.txt.conflict-*"))
+        conflict_b = list(b2.config.folder.glob("notes.txt.conflict-*"))
+        assert wait_for(lambda: conflict_a and conflict_b)
+        assert len(conflict_a) == 1 and len(conflict_b) == 1
+        assert conflict_a[0].name == conflict_b[0].name
+        assert conflict_a[0].read_text() == conflict_b[0].read_text() == "from alice"
+    finally:
+        a2.stop()
+        b2.stop()
+
+
+def test_tombstone_is_not_resurrected(tmp_path):
+    port_a, port_b = free_port(), free_port()
+    a = SyncNode(make_config(tmp_path, "alice-pc", port=port_a))
+    b = SyncNode(make_config(tmp_path, "bob-laptop", port=port_b))
+    b.start()
+    a.add_peer("127.0.0.1", port_b)
+    a.start()
+    try:
+        (a.config.folder / "notes.txt").write_text("keep me")
+        assert wait_for(lambda: (b.config.folder / "notes.txt").exists())
+        a.stop()
+        (a.config.folder / "notes.txt").unlink()
+        a = SyncNode(make_config(tmp_path, "alice-pc", port=port_a))
+        a.add_peer("127.0.0.1", port_b)
+        a.start()
+        assert wait_for(lambda: not (b.config.folder / "notes.txt").exists())
+        time.sleep(0.5)
+        assert not (a.config.folder / "notes.txt").exists()
+        assert not (b.config.folder / "notes.txt").exists()
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_recreated_file_beats_the_tombstone(tmp_path):
+    a = SyncNode(make_config(tmp_path, "alice-pc"))
+    b = SyncNode(make_config(tmp_path, "bob-laptop"))
+    b.start()
+    a.add_peer("127.0.0.1", b.listener_port())
+    a.start()
+    try:
+        target = a.config.folder / "notes.txt"
+        target.write_text("one")
+        peer_file = b.config.folder / "notes.txt"
+        assert wait_for(lambda: peer_file.exists())
+        target.unlink()
+        assert wait_for(lambda: not peer_file.exists())
+        target.write_text("two")
+        assert wait_for(lambda: peer_file.exists() and peer_file.read_text() == "two")
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_wrong_secret_never_moves_files(tmp_path):
+    a = SyncNode(make_config(tmp_path, "alice-pc", secret="one"))
+    b = SyncNode(make_config(tmp_path, "bob-laptop", secret="two"))
+    b.start()
+    a.add_peer("127.0.0.1", b.listener_port())
+    a.start()
+    try:
+        (a.config.folder / "notes.txt").write_text("secret")
+        time.sleep(0.8)
+        assert list(b.config.folder.iterdir()) == []
+        assert list(a.config.folder.glob("*.txt")) == [a.config.folder / "notes.txt"]
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_path_traversal_is_refused(tmp_path):
+    receiver = FileReceiver(tmp_path)
+    with pytest.raises(ValueError):
+        receiver.feed({"path": "../escape.txt", "version": 1, "hash": "0" * 64, "seq": 0, "last": True, "data": ""})
+    assert not (tmp_path.parent / "escape.txt").exists()
