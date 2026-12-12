@@ -897,6 +897,23 @@ nav a:hover {
   font-size: 17px;
   font-weight: 700;
 }
+.member-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.member-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px dotted var(--slate);
+  font: 13px var(--f-mono);
+  color: var(--text-muted);
+}
 .network-list {
   list-style: none;
   padding: 0;

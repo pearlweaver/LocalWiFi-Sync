@@ -41,6 +41,11 @@ async function loadMembers() {
   }
 }
 
+function onMemberRemoved() {
+  loadMembers();
+  loadDetails({ quiet: true });
+}
+
 async function loadDetails({ quiet = false } = {}) {
   activityKey.value += 1;
   if (!quiet) {
@@ -89,11 +94,13 @@ onMounted(loadDetails);
           </div>
           <NetworkDetailsCard :network="network" @saved="network = $event" />
           <NetworkMembers
+            :network-id="Number(route.params.id)"
             :members="members"
             :state="membersState"
             :error="membersError"
             :is-admin="network.role === 'admin'"
             @retry="loadMembers"
+            @removed="onMemberRemoved"
           />
           <NetworkActivity :network-id="Number(route.params.id)" :refresh-key="activityKey" />
           <NetworkRequests

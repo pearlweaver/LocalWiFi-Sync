@@ -395,4 +395,39 @@ describe("NetworkDetailView", () => {
     const after = apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity").length;
     expect(after).toBe(before + 1);
   });
+
+  it("lets an admin remove another member but not themselves", async () => {
+    let members = [
+      { user_id: 1, name: "Alice", role: "admin", joined_at: "2026-12-01T10:00:00Z", email: "alice@example.com" },
+      { user_id: 2, name: "Bob", role: "user", joined_at: "2026-12-02T10:00:00Z", email: "bob@example.com" },
+    ];
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks/1") return Promise.resolve({ ...detail, role: "admin", member_count: members.length });
+      if (path === "/networks/1/members") return Promise.resolve(members);
+      if (path === "/networks/1/members/2" && options?.method === "DELETE") {
+        members = members.filter((m) => m.user_id !== 2);
+        return Promise.resolve({ user_id: 2, removed: true });
+      }
+      return Promise.resolve([]);
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.find("#remove-member-1").exists()).toBe(false);
+    await wrapper.get("#remove-member-2").trigger("click");
+    expect(wrapper.text()).toContain("Remove Bob?");
+    await wrapper.get("#cancel-remove-2").trigger("click");
+    expect(wrapper.find("#confirm-remove-2").exists()).toBe(false);
+    await wrapper.get("#remove-member-2").trigger("click");
+    await wrapper.get("#confirm-remove-2").trigger("click");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/1/members/2", { method: "DELETE" });
+    expect(wrapper.text()).not.toContain("bob@example.com");
+  });
+
+  it("hides the remove action from non-admins", async () => {
+    mockApi({ members: [{ user_id: 2, name: "Bob", role: "user", joined_at: "2026-12-02T10:00:00Z", email: null }] });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.find("#remove-member-2").exists()).toBe(false);
+  });
 });
