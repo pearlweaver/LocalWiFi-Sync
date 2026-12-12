@@ -271,21 +271,23 @@ onMounted(() => {
           />
         </div>
         <ul v-else class="network-list">
-          <li v-for="network in networks" :key="network.id" class="network-card">
-            <div>
-              <h3>{{ network.name }}</h3>
-              <p v-if="network.description" class="network-description">{{ network.description }}</p>
-              <p class="network-meta">
-                Folder: {{ folderBasename(network.folder) || "not set" }}
-                · {{ network.member_count }} {{ network.member_count === 1 ? "member" : "members" }}
-                · {{ network.open_conflicts }} open
-                {{ network.open_conflicts === 1 ? "conflict" : "conflicts" }}
-                <template v-if="!network.visible"> · hidden</template>
-              </p>
-            </div>
-            <div class="network-card-actions">
-              <StatusPill :tone="network.role === 'admin' ? 'gold' : 'muted'">{{ network.role }}</StatusPill>
-            </div>
+          <li v-for="network in networks" :key="network.id">
+            <RouterLink class="network-card" :to="`/networks/${network.id}`">
+              <div>
+                <h3>{{ network.name }}</h3>
+                <p v-if="network.description" class="network-description">{{ network.description }}</p>
+                <p class="network-meta">
+                  Folder: {{ folderBasename(network.folder) || "not set" }}
+                  · {{ network.member_count }} {{ network.member_count === 1 ? "member" : "members" }}
+                  · {{ network.open_conflicts }} open
+                  {{ network.open_conflicts === 1 ? "conflict" : "conflicts" }}
+                  <template v-if="!network.visible"> · hidden</template>
+                </p>
+              </div>
+              <div class="network-card-actions">
+                <StatusPill :tone="network.role === 'admin' ? 'gold' : 'muted'">{{ network.role }}</StatusPill>
+              </div>
+            </RouterLink>
           </li>
         </ul>
         <div v-show="joinOpen" id="join-drawer" class="drawer">

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import NetworkDetailsCard from "../components/NetworkDetailsCard.vue";
 import NetworkMembers from "../components/NetworkMembers.vue";
 import NetworkRequests from "../components/NetworkRequests.vue";
+import NetworkConflicts from "../components/NetworkConflicts.vue";
 import SectionHeader from "../components/SectionHeader.vue";
 import StatePanel from "../components/StatePanel.vue";
 import { ApiError, apiRequest } from "../api/client";
@@ -91,6 +92,11 @@ onMounted(loadDetails);
             @retry="loadMembers"
           />
           <NetworkRequests
+            v-if="network.role === 'admin'"
+            :network-id="Number(route.params.id)"
+            @changed="loadDetails({ quiet: true })"
+          />
+          <NetworkConflicts
             v-if="network.role === 'admin'"
             :network-id="Number(route.params.id)"
             @changed="loadDetails({ quiet: true })"

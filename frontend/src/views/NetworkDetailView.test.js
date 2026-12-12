@@ -22,6 +22,15 @@ const detail = {
   open_conflicts: 1,
 };
 
+const conflict = {
+  id: 7,
+  file_path: "notes.txt",
+  main: { node_id: "bob-laptop", hash: "b".repeat(64) },
+  other: { node_id: "alice-pc", hash: "a".repeat(64) },
+  base_version: 4,
+  created_at: "2026-12-11T10:00:00Z",
+};
+
 beforeEach(async () => {
   clearSession();
   session.user = { id: 1, name: "Alice", email: "alice@example.com" };
@@ -36,13 +45,20 @@ function mountDetail() {
   return mount(NetworkDetailView, { global: { plugins: [router] } });
 }
 
-function mockApi({ network = detail, members = [], requests = [], patch, patchError } = {}) {
+function mockApi({ network = detail, members = [], requests = [], conflicts = [], conflictError, patch, patchError } = {}) {
   apiRequest.mockImplementation((path, options) => {
+    if (path === "/auth/me") return Promise.reject(new ApiError(401, "not_authenticated", "login required"));
     if (path === "/networks/1/members") return Promise.resolve(members);
-    if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
+    if (path === "/networks/1/admin/requests" && options?.method === "POST") {
       return Promise.resolve({ id: 7, status: "approved" });
     }
     if (path === "/networks/1/admin/requests") return Promise.resolve(requests);
+    if (path.startsWith("/networks/1/admin/conflicts/") && options?.method === "POST") {
+      return Promise.resolve({ id: 7, status: "resolved" });
+    }
+    if (path === "/networks/1/admin/conflicts") {
+      return conflictError ? Promise.reject(conflictError) : Promise.resolve(conflicts);
+    }
     if (path === "/networks/1" && options?.method === "PATCH") {
       return patchError ? Promise.reject(patchError) : Promise.resolve(patch ?? network);
     }
@@ -238,5 +254,72 @@ describe("NetworkDetailView", () => {
     const wrapper = mountDetail();
     await flushPromises();
     expect(wrapper.find("#requests-title").exists()).toBe(false);
+  });
+
+  it("lists open conflicts with both sides", async () => {
+    mockApi({ network: { ...detail, role: "admin" }, conflicts: [conflict] });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.text()).toContain("notes.txt");
+    expect(wrapper.text()).toContain("bob-laptop");
+    expect(wrapper.text()).toContain("alice-pc");
+    expect(wrapper.text()).toContain("v4");
+  });
+
+  it("resolves keeping the other side", async () => {
+    mockApi({ network: { ...detail, role: "admin" }, conflicts: [conflict] });
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.get("#keep-other-7").trigger("click");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/1/admin/conflicts/7/resolve", {
+      method: "POST",
+      body: { keep: "other" },
+    });
+  });
+
+  it("resolves keeping the main side", async () => {
+    mockApi({ network: { ...detail, role: "admin" }, conflicts: [conflict] });
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.get("#keep-main-7").trigger("click");
+    await flushPromises();
+    expect(apiRequest).toHaveBeenCalledWith("/networks/1/admin/conflicts/7/resolve", {
+      method: "POST",
+      body: { keep: "main" },
+    });
+  });
+
+  it("shows the conflicts empty state", async () => {
+    mockApi({ network: { ...detail, role: "admin" } });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.text()).toContain("No open conflicts");
+  });
+
+  it("shows a retryable conflict load error", async () => {
+    mockApi({
+      network: { ...detail, role: "admin" },
+      conflictError: new ApiError(500, "internal_error", "unexpected server error"),
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.get("[role='alert']").text()).toContain("Couldn’t load conflicts");
+  });
+
+  it("redirects to login when the session expired while loading conflicts", async () => {
+    mockApi({ network: { ...detail, role: "admin" }, conflictError: new ApiError(401, "token_expired", "token expired") });
+    mountDetail();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("login");
+    expect(router.currentRoute.value.query.expired).toBe("1");
+  });
+
+  it("does not render conflicts for a non-admin", async () => {
+    mockApi();
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.find("#conflicts-title").exists()).toBe(false);
+    expect(apiRequest).not.toHaveBeenCalledWith("/networks/1/admin/conflicts");
   });
 });

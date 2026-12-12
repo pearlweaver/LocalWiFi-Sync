@@ -236,3 +236,23 @@ describe("NetworksView requests moved to the detail page", () => {
     expect(wrapper.find("#requests-drawer").exists()).toBe(false);
   });
 });
+
+describe("NetworksView detail navigation", () => {
+  it("opens a network's detail page when its card is clicked", async () => {
+    apiRequest.mockResolvedValue([
+      {
+        id: 1,
+        name: "Home lab",
+        description: null,
+        folder: "/srv/sync",
+        visible: true,
+        role: "admin",
+        member_count: 1,
+        open_conflicts: 0,
+      },
+    ]);
+    const wrapper = mountNetworks();
+    await flushPromises();
+    expect(wrapper.get(".network-card").attributes("href")).toBe("/networks/1");
+  });
+});
