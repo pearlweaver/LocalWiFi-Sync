@@ -865,6 +865,16 @@ nav a:hover {
 .detail-form {
   margin-top: 22px;
 }
+.perf-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 18px 4px;
+  font: 13px var(--f-mono);
+  color: var(--text-muted);
+}
 .member-list {
   list-style: none;
   padding: 0;

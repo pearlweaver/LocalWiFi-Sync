@@ -45,10 +45,11 @@ function mountDetail() {
   return mount(NetworkDetailView, { global: { plugins: [router] } });
 }
 
-function mockApi({ network = detail, members = [], requests = [], requestsError, conflicts = [], conflictError, patch, patchError } = {}) {
+function mockApi({ network = detail, members = [], activity = [], requests = [], requestsError, conflicts = [], conflictError, patch, patchError } = {}) {
   apiRequest.mockImplementation((path, options) => {
     if (path === "/auth/me") return Promise.reject(new ApiError(401, "not_authenticated", "login required"));
     if (path === "/networks/1/members") return Promise.resolve(members);
+    if (path === "/networks/1/activity") return Promise.resolve(activity);
     if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
       return Promise.resolve({ id: 7, status: "approved" });
     }
@@ -348,5 +349,50 @@ describe("NetworkDetailView", () => {
     await flushPromises();
     expect(router.currentRoute.value.name).toBe("login");
     expect(router.currentRoute.value.query.expired).toBe("1");
+  });
+
+  it("renders the network activity log for a member", async () => {
+    mockApi({
+      activity: [
+        { id: 3, kind: "member_joined", actor_name: "Alice", subject_name: null, detail: null, created_at: "2026-12-02T10:00:00Z" },
+        { id: 2, kind: "member_removed", actor_name: "Alice", subject_name: "Bob", detail: null, created_at: "2026-12-01T11:00:00Z" },
+        { id: 1, kind: "conflict_resolved", actor_name: "Alice", subject_name: null, detail: "notes.txt", created_at: "2026-12-01T10:00:00Z" },
+      ],
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.text()).toContain("Alice");
+    expect(wrapper.text()).toContain("joined");
+    expect(wrapper.text()).toContain("removed");
+    expect(wrapper.text()).toContain("Bob");
+    expect(wrapper.text()).toContain("notes.txt");
+  });
+
+  it("shows the activity empty state", async () => {
+    mockApi();
+    const wrapper = mountDetail();
+    await flushPromises();
+    expect(wrapper.text()).toContain("No activity yet");
+  });
+
+  it("reloads activity after a request decision", async () => {
+    const pending = { id: 7, user_id: 2, user_name: "Bob", user_email: "bob@example.com", folder: "/home/bob/Sync", created_at: "2026-12-02T10:00:00Z" };
+    let requests = [pending];
+    apiRequest.mockImplementation((path, options) => {
+      if (path === "/networks/1") return Promise.resolve({ ...detail, role: "admin" });
+      if (path === "/networks/1/members") return Promise.resolve([]);
+      if (path === "/networks/1/activity") return Promise.resolve([]);
+      if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") { requests = []; return Promise.resolve({ id: 7, status: "approved" }); }
+      if (path === "/networks/1/admin/requests") return Promise.resolve(requests);
+      if (path === "/networks/1/admin/conflicts") return Promise.resolve([]);
+      return Promise.resolve([]);
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    const before = apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity").length;
+    await wrapper.get("#approve-request-7").trigger("click");
+    await flushPromises();
+    const after = apiRequest.mock.calls.filter(([path]) => path === "/networks/1/activity").length;
+    expect(after).toBe(before + 1);
   });
 });
