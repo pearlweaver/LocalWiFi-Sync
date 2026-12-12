@@ -277,6 +277,33 @@ Rules: `name` is 1–100 characters and cannot be null. `description` is max 500
 
 Response `200` is the same shape as `GET /networks/{network_id}`.
 
+### GET /networks/{network_id}/members
+
+Lists the members of a network. Requires a valid token and membership of that network.
+
+Response `200`, admins first, then by joined date:
+
+```json
+[
+  {
+    "user_id": 1,
+    "name": "Alice Rahman",
+    "role": "admin",
+    "joined_at": "2026-11-29T10:00:00Z",
+    "email": "alice@example.com"
+  },
+  {
+    "user_id": 2,
+    "name": "Bob Chen",
+    "role": "user",
+    "joined_at": "2026-12-02T10:00:00Z",
+    "email": null
+  }
+]
+```
+
+Rules: `email` is returned only when the caller is an admin of the network (`null` otherwise). Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.
