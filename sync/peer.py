@@ -84,6 +84,32 @@ class PeerConnection:
             pass
         self.sock.close()
 
+    def start(self) -> None:
+        self.sock.settimeout(5)
+        try:
+            self.handshake()
+        finally:
+            self.sock.settimeout(None)
+        if not self.node.on_peer_ready(self):
+            self.close()
+            return
+        threading.Thread(target=self._read_loop, daemon=True).start()
+
+    def _read_loop(self) -> None:
+        try:
+            while not self._closed:
+                msg = recv_message(self.sock)
+                if msg is None:
+                    break
+                self.node.dispatch(self, msg)
+        except (ProtocolError, OSError, ValueError):
+            pass
+        finally:
+            try:
+                self.node.on_peer_closed(self)
+            finally:
+                self.close()
+
 
 class FileReceiver:
     def __init__(self, root: Path):

@@ -1,0 +1,490 @@
+import argparse
+import os
+import shutil
+import socket
+import threading
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from uuid import uuid4
+
+from dotenv import load_dotenv
+
+from sync import constants
+from sync.files import conflict_path, safe_target, scan_folder, sha256_file
+from sync.peer import FileReceiver, PeerConnection, serve_file
+from sync.reconcile import decide
+from sync.state import NodeState, bump_entry, recreate_entry
+
+
+@dataclass
+class SyncConfig:
+    node_id: str
+    network_id: int
+    folder: Path
+    port: int = constants.DEFAULT_TCP_PORT
+    peers: list[tuple[str, int]] = field(default_factory=list)
+    secret: str = ""
+    state_dir: Path | None = None
+    scan_interval: float = constants.SCAN_INTERVAL
+
+
+def parse_args(argv: list[str] | None = None) -> SyncConfig:
+    load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+    parser = argparse.ArgumentParser(prog="sync.node", description="LocalWiFi-Sync sync node")
+    parser.add_argument("--node-id", default=os.environ.get("SYNC_NODE_ID") or socket.gethostname())
+    parser.add_argument("--network-id", type=int, default=os.environ.get("SYNC_NETWORK_ID"))
+    parser.add_argument("--folder", default=os.environ.get("SYNC_FOLDER"))
+    parser.add_argument("--port", type=int, default=constants.DEFAULT_TCP_PORT)
+    parser.add_argument("--peer", action="append", default=[], metavar="HOST:PORT")
+    parser.add_argument("--secret", default=os.environ.get("SYNC_SECRET"))
+    parser.add_argument("--state-dir", default=None)
+    parser.add_argument("--scan-interval", type=float, default=constants.SCAN_INTERVAL)
+    args = parser.parse_args(argv)
+
+    if args.network_id is None:
+        parser.error("--network-id (or SYNC_NETWORK_ID) is required")
+    if not args.folder:
+        parser.error("--folder (or SYNC_FOLDER) is required")
+    if not args.secret:
+        parser.error("--secret (or SYNC_SECRET) is required")
+
+    peers: list[tuple[str, int]] = []
+    for item in args.peer:
+        host, _, port = item.rpartition(":")
+        if not host or not port.isdigit():
+            parser.error(f"invalid --peer value: {item}")
+        peers.append((host, int(port)))
+
+    state_dir = Path(args.state_dir) if args.state_dir else Path.home() / ".localwifi-sync" / f"node-{args.node_id}"
+    return SyncConfig(
+        node_id=args.node_id,
+        network_id=args.network_id,
+        folder=Path(args.folder).expanduser(),
+        port=args.port,
+        peers=peers,
+        secret=args.secret,
+        state_dir=state_dir,
+        scan_interval=args.scan_interval,
+    )
+
+
+class SyncNode:
+    def __init__(self, config: SyncConfig):
+        self.config = config
+        self.config.folder.mkdir(parents=True, exist_ok=True)
+        self.state = NodeState.load(config.node_id, config.state_dir)
+        self.state_lock = threading.RLock()
+        self.path_locks: dict[str, threading.Lock] = {}
+        self.path_locks_guard = threading.Lock()
+        self.peers: dict[str, PeerConnection] = {}
+        self.receivers: dict[str, FileReceiver] = {}
+        self.addr_nodes: dict[tuple[str, int], str] = {}
+        self.peers_lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.port = config.port
+        self._listener: socket.socket | None = None
+        self._threads: list[threading.Thread] = []
+        self._desired_peers = list(config.peers)
+        self._sent_changes: dict[str, dict] = {}
+        self._pending: dict[str, dict] = {}
+
+    # ---- lifecycle -------------------------------------------------
+    @property
+    def node_id(self) -> str:
+        return self.config.node_id
+
+    @property
+    def network_id(self) -> int:
+        return self.config.network_id
+
+    @property
+    def secret(self) -> str:
+        return self.config.secret
+
+    def start(self) -> None:
+        self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._listener.bind(("0.0.0.0", self.config.port))
+        self._listener.listen()
+        self._listener.settimeout(0.2)
+        self.port = self._listener.getsockname()[1]
+        for target in (self._accept_loop, self._scan_loop, self._dial_loop):
+            thread = threading.Thread(target=target, daemon=True)
+            thread.start()
+            self._threads.append(thread)
+
+    def stop(self) -> None:
+        self.stop_event.set()
+        if self._listener is not None:
+            try:
+                self._listener.close()
+            except OSError:
+                pass
+            self._listener = None
+        with self.peers_lock:
+            peers = list(self.peers.values())
+            self.peers.clear()
+        for peer in peers:
+            peer.close()
+        for thread in self._threads:
+            thread.join(timeout=3)
+        self._threads = []
+
+    def listener_port(self) -> int:
+        return self.port
+
+    def add_peer(self, host: str, port: int) -> None:
+        self._desired_peers.append((host, port))
+
+    def _accept_loop(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                conn, addr = self._listener.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            peer = PeerConnection(conn, self, addr, outbound=False)
+            threading.Thread(target=self._run_peer, args=(peer,), daemon=True).start()
+
+    def _dial_loop(self) -> None:
+        next_attempt: dict[tuple[str, int], float] = {}
+        while not self.stop_event.is_set():
+            now = time.monotonic()
+            for addr in list(self._desired_peers):
+                if now < next_attempt.get(addr, 0.0):
+                    continue
+                known = self.addr_nodes.get(addr)
+                with self.peers_lock:
+                    connected = known is not None and known in self.peers
+                if connected:
+                    continue
+                next_attempt[addr] = now + constants.RECONNECT_DELAY
+                try:
+                    sock = socket.create_connection(addr, timeout=1)
+                except OSError:
+                    continue
+                peer = PeerConnection(sock, self, addr, outbound=True)
+                threading.Thread(target=self._run_peer, args=(peer,), daemon=True).start()
+            self.stop_event.wait(0.05)
+
+    def _run_peer(self, peer: PeerConnection) -> None:
+        try:
+            peer.start()
+        except (OSError, ValueError):
+            peer.close()
+        except Exception:  # noqa: BLE001 - a broken peer must not kill the process
+            peer.close()
+
+    def _scan_loop(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self.scan_once()
+            except OSError:
+                pass
+            self.stop_event.wait(self.config.scan_interval)
+
+    # ---- peer registry ---------------------------------------------
+    def on_peer_ready(self, peer: PeerConnection) -> bool:
+        peer_id = peer.peer_node_id
+
+        def dialer(p: PeerConnection) -> str:
+            return self.config.node_id if p.outbound else p.peer_node_id
+
+        with self.peers_lock:
+            existing = self.peers.get(peer_id)
+            if existing is not None and dialer(existing) == dialer(peer):
+                existing.close()
+                existing = None
+            if existing is not None and dialer(peer) > dialer(existing):
+                self.peers[peer_id] = peer
+                keep = True
+                loser = existing
+            elif existing is not None:
+                keep = False
+                loser = peer
+            else:
+                self.peers[peer_id] = peer
+                keep = True
+                loser = None
+            self.receivers[peer_id] = FileReceiver(self.config.folder)
+            if peer.outbound:
+                self.addr_nodes[peer.addr] = peer_id
+        if loser is not None:
+            loser.close()
+        if not keep:
+            return False
+        with self.state_lock:
+            entries = self.state.manifest()
+        peer.send({"type": "MANIFEST", "node_id": self.config.node_id, "entries": entries})
+        return True
+
+    def on_peer_closed(self, peer: PeerConnection) -> None:
+        with self.peers_lock:
+            if self.peers.get(peer.peer_node_id) is peer:
+                del self.peers[peer.peer_node_id]
+                self.receivers.pop(peer.peer_node_id, None)
+
+    def dispatch(self, peer: PeerConnection, msg: dict) -> None:
+        handlers = {
+            "MANIFEST": self.on_manifest,
+            "CHANGE": self.on_change,
+            "ACK": self.on_ack,
+            "REQUEST": self.on_request,
+            "FILE": self.on_file,
+        }
+        handler = handlers.get(msg.get("type"))
+        if handler is None:
+            raise ValueError(f"unknown message type: {msg.get('type')}")
+        handler(peer, msg)
+
+    def broadcast(self, msg: dict) -> None:
+        with self.peers_lock:
+            peers = list(self.peers.values())
+        for peer in peers:
+            try:
+                peer.send(msg)
+            except OSError:
+                peer.close()
+
+    # ---- local scanning --------------------------------------------
+    @contextmanager
+    def _path_state(self, path: str):
+        with self.path_locks_guard:
+            lock = self.path_locks.setdefault(path, threading.Lock())
+        lock.acquire()
+        self.state_lock.acquire()
+        try:
+            yield
+        finally:
+            self.state_lock.release()
+            lock.release()
+
+    def _change_msg(self, path: str, entry: dict, change_id: str | None = None) -> dict:
+        return {
+            "type": "CHANGE",
+            "change_id": change_id or str(uuid4()),
+            "network_id": self.config.network_id,
+            "path": path,
+            "base_version": entry["base_version"],
+            "new_version": entry["version"],
+            "node_id": entry["updated_by_node"],
+            "hash": entry["hash"],
+            "deleted": bool(entry.get("deleted")),
+        }
+
+    def scan_once(self) -> list[dict]:
+        found = scan_folder(self.config.folder, ignore={self.config.state_dir.name})
+        changes: list[dict] = []
+        for path, (size, mtime) in found.items():
+            full = self.config.folder / path
+            with self._path_state(path):
+                entry = self.state.get(path)
+                if entry and not entry.get("deleted") and entry.get("mtime") == mtime and entry.get("size") == size:
+                    continue
+                try:
+                    file_hash = sha256_file(full)
+                except FileNotFoundError:
+                    continue
+                if entry and entry.get("hash") == file_hash and not entry.get("deleted"):
+                    entry["mtime"], entry["size"] = mtime, size
+                    continue
+                if entry and entry.get("deleted"):
+                    new = recreate_entry(entry, file_hash, self.config.node_id)
+                else:
+                    new = bump_entry(entry, file_hash, self.config.node_id)
+                new["mtime"], new["size"] = mtime, size
+                self.state.set_entry(path, new)
+                changes.append(self._change_msg(path, new))
+        for path, entry in list(self.state.files.items()):
+            if entry.get("deleted") or path in found:
+                continue
+            with self._path_state(path):
+                current = self.state.get(path)
+                if current is None or current.get("deleted"):
+                    continue
+                new = bump_entry(current, "", self.config.node_id, deleted=True)
+                self.state.set_entry(path, new)
+                changes.append(self._change_msg(path, new))
+        with self.state_lock:
+            for change in changes:
+                self.state.mark_handled(change["change_id"])
+            self.state.save()
+        for change in changes:
+            self._sent_changes[change["change_id"]] = {"path": change["path"]}
+            self.broadcast(change)
+        return changes
+
+    # ---- incoming messages -----------------------------------------
+    def _ack(self, change_id: str, status: str = "applied", entry: dict | None = None) -> dict:
+        msg = {"type": "ACK", "change_id": change_id, "status": status}
+        if entry is not None:
+            msg.update({"version": entry["version"], "hash": entry["hash"],
+                        "node_id": entry["updated_by_node"], "base_version": entry["base_version"]})
+        return msg
+
+    def _request(self, peer: PeerConnection, path: str, remote: dict, change_id: str | None) -> None:
+        self._pending[path] = {
+            "base_version": remote["base_version"],
+            "node_id": remote["updated_by_node"],
+            "version": remote["version"],
+            "hash": remote["hash"],
+            "change_id": change_id,
+        }
+        peer.send({"type": "REQUEST", "path": path, "version": remote["version"]})
+
+    def _apply_tombstone(self, peer: PeerConnection, path: str, remote: dict, change_id: str | None) -> None:
+        with self._path_state(path):
+            target = safe_target(self.config.folder, path)
+            if target.exists():
+                target.unlink()
+            entry = {
+                "version": remote["version"],
+                "hash": "",
+                "base_version": remote["base_version"],
+                "updated_by_node": remote["updated_by_node"],
+                "deleted": True,
+                "mtime": 0,
+                "size": 0,
+            }
+            self.state.set_entry(path, entry)
+            self.state.save()
+        if change_id:
+            self.broadcast(self._change_msg(path, entry, change_id))
+            peer.send(self._ack(change_id))
+
+    def _preserve_conflict(self, path: str, entry: dict) -> None:
+        if not entry or entry.get("deleted"):
+            return
+        source = safe_target(self.config.folder, path)
+        if not source.exists():
+            return
+        with self.state_lock:
+            same_hash = any(
+                other != path and not e.get("deleted") and e.get("hash") == entry["hash"]
+                for other, e in self.state.files.items()
+            )
+        if same_hash:
+            return
+        target = safe_target(self.config.folder, conflict_path(path, self.config.node_id, entry["hash"]))
+        if target.exists():
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+
+    def _handle_incoming(self, peer: PeerConnection, path: str, remote: dict, change_id: str | None) -> None:
+        with self.state_lock:
+            local = self.state.get(path)
+        decision = "apply" if local is None else decide(local, remote)
+        if decision == "ignore":
+            if change_id:
+                peer.send(self._ack(change_id))
+        elif decision == "conflict_local":
+            if change_id:
+                peer.send(self._ack(change_id, "conflict", local))
+        else:
+            if decision == "conflict_incoming":
+                self._preserve_conflict(path, local)
+            if remote.get("deleted"):
+                self._apply_tombstone(peer, path, remote, change_id)
+            else:
+                self._request(peer, path, remote, change_id)
+
+    def on_change(self, peer: PeerConnection, msg: dict) -> None:
+        change_id = msg["change_id"]
+        with self.state_lock:
+            if self.state.has_handled(change_id):
+                peer.send(self._ack(change_id))
+                return
+            self.state.mark_handled(change_id)
+            self.state.save()
+        remote = {
+            "version": msg["new_version"],
+            "hash": msg["hash"],
+            "base_version": msg["base_version"],
+            "updated_by_node": msg["node_id"],
+            "deleted": bool(msg.get("deleted")),
+        }
+        self._handle_incoming(peer, msg["path"], remote, change_id)
+
+    def on_manifest(self, peer: PeerConnection, msg: dict) -> None:
+        for remote in msg.get("entries", []):
+            self._handle_incoming(peer, remote["path"], remote, None)
+
+    def on_ack(self, peer: PeerConnection, msg: dict) -> None:
+        sent = self._sent_changes.pop(msg.get("change_id"), None)
+        if msg.get("status") != "conflict" or sent is None:
+            return
+        path = sent["path"]
+        with self.state_lock:
+            local = self.state.get(path)
+        if local is None or local.get("deleted"):
+            return
+        self._preserve_conflict(path, local)
+        self._pending[path] = {
+            "base_version": msg.get("base_version", local["base_version"]),
+            "node_id": msg.get("node_id"),
+            "version": msg.get("version"),
+            "hash": msg.get("hash"),
+            "change_id": None,
+        }
+        peer.send({"type": "REQUEST", "path": path, "version": msg.get("version")})
+
+    def on_request(self, peer: PeerConnection, msg: dict) -> None:
+        path = msg["path"]
+        with self.state_lock:
+            entry = self.state.get(path)
+            if entry is None or entry.get("deleted"):
+                return
+            version, file_hash = entry["version"], entry["hash"]
+        try:
+            serve_file(peer, self.config.folder, path, version, file_hash)
+        except (OSError, ValueError):
+            pass
+
+    def on_file(self, peer: PeerConnection, msg: dict) -> None:
+        receiver = self.receivers.get(peer.peer_node_id)
+        if receiver is None:
+            return
+        target = receiver.feed(msg)
+        if target is None:
+            return
+        path = msg["path"]
+        pending = self._pending.pop(path, None)
+        stat = target.stat()
+        with self._path_state(path):
+            entry = {
+                "version": msg["version"],
+                "hash": msg["hash"],
+                "base_version": pending["base_version"] if pending else msg["version"] - 1,
+                "updated_by_node": pending["node_id"] if pending else peer.peer_node_id,
+                "deleted": False,
+                "mtime": stat.st_mtime_ns,
+                "size": stat.st_size,
+            }
+            self.state.set_entry(path, entry)
+            self.state.save()
+        change_id = pending.get("change_id") if pending else None
+        if change_id:
+            self.broadcast(self._change_msg(path, entry, change_id))
+            peer.send(self._ack(change_id))
+
+
+def main(argv: list[str] | None = None) -> None:
+    config = parse_args(argv)
+    node = SyncNode(config)
+    node.start()
+    print(f"sync node {config.node_id} listening on port {node.listener_port()}")
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.stop()
+
+
+if __name__ == "__main__":
+    main()
