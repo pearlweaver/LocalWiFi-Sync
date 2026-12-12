@@ -4,9 +4,9 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
-- Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
+- Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, an activity log, records, `/whoami`, and the health endpoint work; live database link checks are pending
 - Sync nodes (discovery, manifests, transfer): in progress
-- Web frontend (Vue 3): Home, Register, Login, Account, Networks, Network detail (editable details, members, join requests, and conflicts), Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission
+- Web frontend (Vue 3): Home, Register, Login, Account, Networks, Network detail (editable details, members, activity log, join requests, and conflicts), Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission
 - HTTPS and containerized deployment: planned
 
 Only the features listed as working are built. The rest describe the design.
