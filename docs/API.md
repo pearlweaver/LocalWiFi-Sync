@@ -95,26 +95,26 @@ Request:
 
 ```json
 {
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "password": "at-least-12-chars",
   "phone": "+15551234567"
 }
 ```
 
-Rules: `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
+Rules: `name` is required, trimmed, and 1–100 characters. `email` must be a valid address and unique. `password` must be at least 12 characters. `phone` is optional and is encrypted at rest.
 
 Response `201`:
 
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "created_at": "2026-11-29T10:00:00Z",
   "memberships": []
 }
 ```
-
-A new account has no network memberships yet.
 
 Errors: `400` for invalid input, `400` with `error: "email_taken"` if the email exists.
 
@@ -156,16 +156,16 @@ Response `200`:
 ```json
 {
   "id": 1,
+  "name": "Alice Rahman",
   "email": "alice@example.com",
   "created_at": "2026-11-29T10:00:00Z",
   "memberships": [
-    {"network_id": 1, "role": "admin"},
-    {"network_id": 2, "role": "user"}
+    { "network_id": 1, "role": "admin" }
   ]
 }
 ```
 
-Roles are per network, so `memberships` lists the user's role in every network they belong to. It is an empty list when the user belongs to no network. `GET /auth/me` looks up the memberships on every request, so a removed member is reflected immediately.
+Roles are per network, so this response does not include a role at the top level. `memberships` lists the caller's networks and roles; `GET /networks` returns the network names and counts.
 
 ### POST /auth/change-password
 
@@ -192,6 +192,151 @@ Errors: `400` if `new_password` is too short, `401` with `error: "invalid_creden
 
 ## Networks
 
+### GET /networks
+
+Lists the networks the caller belongs to. Requires a valid token.
+
+Response `200`, ordered by network id:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Home lab",
+    "description": "Mesh for the lab laptops",
+    "folder": "/home/alice/SyncShare",
+    "visible": true,
+    "role": "admin",
+    "created_at": "2026-11-29T10:00:00Z",
+    "member_count": 5,
+    "open_conflicts": 1
+  }
+]
+```
+
+Rules: `role` is the caller's membership role. `member_count` counts members of the network. `open_conflicts` counts conflicts with `status = "open"`. The response contains only the caller's memberships, and is `200` with `[]` when the caller has none. No token returns `401`.
+
+### GET /networks/discover
+
+Lists visible networks the caller is not a member of, so they can request to join. Requires a valid token. Ordered by network id.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 1,
+    "name": "Home lab",
+    "description": "Mesh for the lab laptops",
+    "folder_name": "SyncShare",
+    "member_count": 5,
+    "requested": false
+  }
+]
+```
+
+`folder_name` is the last segment of the network folder; joining users must pick a folder with the same name. `requested` is `true` while the caller has a pending join request. Networks with `visible: false` never appear.
+
+### GET /networks/{network_id}
+
+Returns one network's details for a member. Requires a valid token.
+
+Response `200`:
+
+```json
+{
+  "id": 1,
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true,
+  "role": "admin",
+  "created_at": "2026-11-29T10:00:00Z",
+  "member_count": 5,
+  "open_conflicts": 1
+}
+```
+
+Rules: `role` is the caller's membership role. Non-members and unknown network ids both return `403` (`not_a_member`), so the endpoint does not reveal which networks exist. No token returns `401`.
+
+### PATCH /networks/{network_id}
+
+Edits a network's details. Requires a valid token and the `admin` role in that network.
+
+Request (all fields optional; send only what changes):
+
+```json
+{
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "visible": true
+}
+```
+
+Rules: `name` is 1–100 characters and cannot be null. `description` is max 500; an explicit `null` or a blank string clears it. `visible` cannot be null. `folder` is not editable. An empty body returns `400` with `error: "nothing_to_update"`.
+
+Response `200` is the same shape as `GET /networks/{network_id}`.
+
+### GET /networks/{network_id}/members
+
+Lists the members of a network. Requires a valid token and membership of that network.
+
+Response `200`, admins first, then by joined date:
+
+```json
+[
+  {
+    "user_id": 1,
+    "name": "Alice Rahman",
+    "role": "admin",
+    "joined_at": "2026-11-29T10:00:00Z",
+    "email": "alice@example.com"
+  },
+  {
+    "user_id": 2,
+    "name": "Bob Chen",
+    "role": "user",
+    "joined_at": "2026-12-02T10:00:00Z",
+    "email": null
+  }
+]
+```
+
+Rules: `email` is returned only when the caller is an admin of the network (`null` otherwise). Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
+
+### DELETE /networks/{network_id}/members/{user_id}
+
+Removes a member from a network. Requires a valid token and the `admin` role in that network.
+
+Response `200`:
+
+```json
+{ "user_id": 2, "removed": true }
+```
+
+Rules: an admin cannot remove themselves (`400`, `cannot_remove_self`), which keeps at least one admin in the network. An unknown member id returns `404` (`not_found`). The removed user loses access to the network immediately; their files and sync history are untouched. Non-admins get `403`.
+
+### GET /networks/{network_id}/activity
+
+Returns the latest activity for a network, newest first (at most 50 rows). Requires a valid token and membership of that network.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 12,
+    "kind": "member_removed",
+    "actor_name": "Alice Rahman",
+    "subject_name": "Bob Chen",
+    "detail": null,
+    "created_at": "2026-12-12T09:30:00Z"
+  }
+]
+```
+
+Rules: `kind` is one of `network_created`, `network_updated`, `invite_created`, `join_requested`, `request_approved`, `request_denied`, `member_joined`, `member_removed`, `conflict_resolved`. `actor_name`/`subject_name` are resolved user names (`null` when absent); `detail` carries a file path for conflict events. Non-members and unknown network ids return `403` (`not_a_member`). No token returns `401`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.
@@ -200,9 +345,14 @@ Request:
 
 ```json
 {
-  "name": "Home lab"
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true
 }
 ```
+
+Rules: `name` is 1–100 characters. `description` is optional (max 500). `folder` is required: the creator's folder where sync starts. `visible` defaults to `true`; when `false`, the network is hidden from discovery and people can only join with an invite.
 
 Response `201`:
 
@@ -210,21 +360,27 @@ Response `201`:
 {
   "id": 1,
   "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true,
   "role": "admin"
 }
 ```
 
 ### POST /networks/join
 
-Joins a network with an invite token. Requires a valid token.
+Joins a network with an invite token. Requires a valid token. Works for hidden and visible networks.
 
 Request:
 
 ```json
 {
-  "token": "the-invite-token"
+  "token": "the-invite-token",
+  "folder": "/home/bob/SyncShare"
 }
 ```
+
+The folder's last segment must match the network folder's last segment (case-sensitive, `/` and `\` both accepted), otherwise the join is rejected and the invite stays usable.
 
 Response `200`:
 
@@ -235,7 +391,30 @@ Response `200`:
 }
 ```
 
-Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, or already used. `400` with `error: "already_member"` if the caller already belongs to the network.
+Errors: `400` with `error: "invite_invalid"` if the token is unknown, expired, or already used. `400` with `error: "already_member"` if the caller already belongs to the network. `400` with `error: "folder_mismatch"` if the folder name differs.
+
+### POST /networks/{network_id}/join-requests
+
+Requests to join a visible network. Requires a valid token.
+
+Request:
+
+```json
+{
+  "folder": "/home/bob/SyncShare"
+}
+```
+
+Response `200`:
+
+```json
+{
+  "network_id": 1,
+  "status": "pending"
+}
+```
+
+An admin of the network approves or denies the request. Errors: `404` if the network does not exist; `400` with `error: "already_member"`, `"network_not_visible"`, `"request_pending"`, or `"folder_mismatch"`. A denied request can be sent again with a new folder.
 
 ## Admin routes
 
@@ -253,6 +432,48 @@ Response `201`:
   "expires_at": "2026-11-30T10:00:00Z"
 }
 ```
+
+### GET /networks/{network_id}/admin/requests
+
+Lists pending join requests. Ordered by creation time.
+
+Response `200`:
+
+```json
+[
+  {
+    "id": 7,
+    "user_id": 2,
+    "user_name": "Joe",
+    "user_email": "joe@example.com",
+    "folder": "/home/joe/SyncShare",
+    "created_at": "2026-11-29T10:02:00Z"
+  }
+]
+```
+
+### POST /networks/{network_id}/admin/requests/{id}
+
+Approves or denies a pending join request. Approving adds the requester as a member with role `user`; if they already joined by invite, their membership is kept.
+
+Request:
+
+```json
+{
+  "approve": true
+}
+```
+
+Response `200`:
+
+```json
+{
+  "id": 7,
+  "status": "approved"
+}
+```
+
+`status` is `approved` or `denied`. Errors: `404` if the request is not in this network; `400` with `error: "already_decided"` if it was already handled.
 
 ### GET /networks/{network_id}/admin/conflicts
 
@@ -296,9 +517,11 @@ Response `200`:
   "id": 7,
   "status": "resolved",
   "file_path": "notes.txt",
-  "new_version": 5
+  "new_version": 6
 }
 ```
+
+`new_version` is the file's current version plus one. In the example above, both edits started from version 4 and produced version 5, so the admin's resolution is version 6.
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
 
@@ -324,6 +547,16 @@ Record object:
 | GET | `/records/{id}` | none | `200` record, or `404` |
 | PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
 | DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
+
+## Empty and error responses
+
+These rules decide which screen the client shows.
+
+- List routes (`GET /records`, `GET /networks/discover`, and `GET /networks/{network_id}/admin/conflicts`) return `200` with `[]` when there is nothing to show. They never return `404`, so an empty list is the empty state.
+- `401` sends the user to the login page. `403` shows the forbidden page. `404` means the requested id does not exist in the caller's scope.
+- A `400` response carries `error` and `message`, and validation errors also carry `fields`. Show each field's message under its input.
+- A `500` response, a dropped connection, or a rejected `fetch` is the error state, with a retry button. The body of a `500` response never includes internal details.
+- While a request is in flight, show the loading state. Do not treat a slow response as an error until the request fails.
 
 ## Not in this contract
 

@@ -57,9 +57,9 @@ PASSWORD = "correct-horse-12"
 
 @pytest.fixture
 def login(make_client):
-    def do(email: str, phone: str | None = None) -> TestClient:
+    def do(email: str, phone: str | None = None, name: str = "Test User") -> TestClient:
         c = make_client()
-        body = {"email": email, "password": PASSWORD}
+        body = {"name": name, "email": email, "password": PASSWORD}
         if phone:
             body["phone"] = phone
         assert c.post("/api/v1/auth/register", json=body).status_code == 201
