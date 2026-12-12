@@ -8,7 +8,7 @@ from backend.db import get_db
 from backend.deps import admin_of, current_user, member_of
 from backend.errors import ApiError
 from backend.models import Activity, Conflict, Invite, JoinRequest, Membership, Network, User
-from backend.schemas import ActivityOut, DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, MemberOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
+from backend.schemas import ActivityOut, DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, MemberOut, MemberRemovedOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -142,6 +142,19 @@ def list_members(network_id: int, row: Membership = Depends(member_of), db: Sess
         }
         for m, u in rows
     ]
+
+
+@router.delete("/{network_id}/members/{user_id}", response_model=MemberRemovedOut)
+def remove_member(network_id: int, user_id: int, row: Membership = Depends(admin_of), db: Session = Depends(get_db)) -> dict:
+    if user_id == row.user_id:
+        raise ApiError(400, "cannot_remove_self", "admins cannot remove themselves")
+    target = db.scalar(select(Membership).where(Membership.network_id == network_id, Membership.user_id == user_id))
+    if target is None:
+        raise ApiError(404, "not_found", "member not found")
+    db.delete(target)
+    log_activity(db, network_id, "member_removed", actor_user_id=row.user_id, subject_user_id=user_id)
+    db.commit()
+    return {"user_id": user_id, "removed": True}
 
 
 @router.get("/{network_id}/activity", response_model=list[ActivityOut])

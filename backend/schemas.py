@@ -223,6 +223,11 @@ class MemberOut(BaseModel):
     email: Optional[str]
 
 
+class MemberRemovedOut(BaseModel):
+    user_id: int
+    removed: bool
+
+
 class ActivityOut(BaseModel):
     id: int
     kind: str

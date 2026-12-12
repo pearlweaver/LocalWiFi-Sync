@@ -432,6 +432,31 @@ def test_activity_does_not_claim_a_join_for_an_existing_member(login):
     assert kinds[0] == "request_approved"
 
 
+def test_member_removal_rules_and_access(login, db):
+    admin = login("admin@example.com")
+    second_admin = login("second@example.com")
+    member = login("member@example.com")
+    outsider = login("outsider@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    for invitee in (second_admin, member):
+        token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+        invitee.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
+    db.query(Membership).filter(Membership.network_id == 1, Membership.user_id == 2).update({"role": "admin"})
+    db.commit()
+    assert member.delete(f"{A}/networks/1/members/1").status_code == 403
+    assert outsider.delete(f"{A}/networks/1/members/3").status_code == 403
+    assert admin.delete(f"{A}/networks/1/members/1").status_code == 400
+    assert admin.delete(f"{A}/networks/1/members/999").status_code == 404
+    assert admin.delete(f"{A}/networks/1/members/2").json() == {"user_id": 2, "removed": True}
+    assert admin.get(f"{A}/networks/1").json()["role"] == "admin"
+    assert second_admin.get(f"{A}/networks/1").status_code == 403
+    assert second_admin.get(f"{A}/networks/1/members").status_code == 403
+    assert second_admin.get(f"{A}/networks/1/activity").status_code == 403
+    assert admin.get(f"{A}/networks/1").json()["member_count"] == 2
+    row = db.scalar(select(Activity).order_by(Activity.id.desc()))
+    assert row.kind == "member_removed" and row.actor_user_id == 1 and row.subject_user_id == 2
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")
