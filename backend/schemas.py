@@ -175,6 +175,18 @@ class NetworkListItem(BaseModel):
     open_conflicts: int
 
 
+class NetworkDetailOut(BaseModel):
+    id: int
+    name: str
+    description: Optional[str]
+    folder: str
+    visible: bool
+    role: str
+    created_at: str
+    member_count: int
+    open_conflicts: int
+
+
 class JoinOut(BaseModel):
     network_id: int
     role: str

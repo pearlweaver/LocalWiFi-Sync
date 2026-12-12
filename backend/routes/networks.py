@@ -4,10 +4,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.db import get_db
-from backend.deps import current_user
+from backend.deps import current_user, member_of
 from backend.errors import ApiError
 from backend.models import Conflict, Invite, JoinRequest, Membership, Network, User
-from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkIn, NetworkListItem, NetworkOut
+from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -97,6 +97,30 @@ def discover(user: User = Depends(current_user), db: Session = Depends(get_db)) 
         }
         for row in rows
     ]
+
+
+def network_detail_payload(db: Session, net: Network, role: str) -> dict:
+    member_count = db.scalar(select(func.count()).select_from(Membership).where(Membership.network_id == net.id))
+    open_conflicts = db.scalar(
+        select(func.count()).select_from(Conflict).where(Conflict.network_id == net.id, Conflict.status == "open")
+    )
+    return {
+        "id": net.id,
+        "name": net.name,
+        "description": net.description,
+        "folder": net.folder,
+        "visible": net.visible,
+        "role": role,
+        "created_at": iso(net.created_at),
+        "member_count": member_count,
+        "open_conflicts": open_conflicts,
+    }
+
+
+@router.get("/{network_id}", response_model=NetworkDetailOut)
+def get_network(network_id: int, row: Membership = Depends(member_of), db: Session = Depends(get_db)) -> dict:
+    net = db.get(Network, network_id)
+    return network_detail_payload(db, net, row.role)
 
 
 @router.post("/{network_id}/join-requests", response_model=JoinRequestOut)
