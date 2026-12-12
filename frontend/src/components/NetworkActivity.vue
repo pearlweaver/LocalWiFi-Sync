@@ -67,7 +67,7 @@ onMounted(loadActivity);
 </script>
 
 <template>
-  <div class="detail-section">
+  <div class="detail-section activity-log">
     <PerforatedFrame role="region" aria-label="Network activity log">
       <template #head>
         <span>NETWORK ACTIVITY</span>

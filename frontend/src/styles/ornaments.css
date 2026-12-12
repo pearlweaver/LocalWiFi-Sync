@@ -875,6 +875,14 @@ nav a:hover {
   font: 13px var(--f-mono);
   color: var(--text-muted);
 }
+.activity-log .perf {
+  aspect-ratio: auto;
+  min-height: 0;
+}
+.activity-log .perf-lines {
+  max-height: 420px;
+  overflow-y: auto;
+}
 .member-list {
   list-style: none;
   padding: 0;
