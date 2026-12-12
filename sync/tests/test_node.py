@@ -102,9 +102,12 @@ def test_same_version_conflict_is_symmetric(tmp_path):
         notes_a = a2.config.folder / "notes.txt"
         notes_b = b2.config.folder / "notes.txt"
         assert wait_for(lambda: notes_a.read_text() == notes_b.read_text() == "from bob")
+        assert wait_for(
+            lambda: list(a2.config.folder.glob("notes.txt.conflict-*"))
+            and list(b2.config.folder.glob("notes.txt.conflict-*"))
+        )
         conflict_a = list(a2.config.folder.glob("notes.txt.conflict-*"))
         conflict_b = list(b2.config.folder.glob("notes.txt.conflict-*"))
-        assert wait_for(lambda: conflict_a and conflict_b)
         assert len(conflict_a) == 1 and len(conflict_b) == 1
         assert conflict_a[0].name == conflict_b[0].name
         assert conflict_a[0].read_text() == conflict_b[0].read_text() == "from alice"
