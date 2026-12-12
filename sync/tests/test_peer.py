@@ -1,7 +1,13 @@
+import base64
+import hashlib
 import socket
 import threading
+from pathlib import Path
 
-from sync.peer import PeerConnection, auth_mac, make_nonce
+import pytest
+
+from sync.files import sha256_file
+from sync.peer import FileReceiver, PeerConnection, auth_mac, make_nonce, serve_file
 from sync.protocol import ProtocolError
 
 
@@ -69,3 +75,40 @@ def test_mac_binds_the_nonce():
     assert auth_mac("s", "n1", 1, "a") != auth_mac("s", "n2", 1, "a")
     assert auth_mac("s", "n1", 1, "a") != auth_mac("s", "n1", 1, "b")
     assert make_nonce() != make_nonce()
+
+
+def test_file_receiver_writes_only_after_a_hash_match(tmp_path):
+    target = tmp_path / "notes.txt"
+    data = b"hello world"
+    h = hashlib.sha256(data).hexdigest()
+    recv = FileReceiver(tmp_path)
+    chunk = {"path": "notes.txt", "version": 1, "hash": h, "seq": 0, "last": True, "data": base64.b64encode(data).decode()}
+    assert recv.feed(chunk) == target
+    assert target.read_bytes() == data
+    assert not list(tmp_path.glob(".lwsync-tmp-*"))
+
+
+def test_file_receiver_rejects_a_bad_hash(tmp_path):
+    recv = FileReceiver(tmp_path)
+    bad = {"path": "notes.txt", "version": 1, "hash": "0" * 64, "seq": 0, "last": True, "data": base64.b64encode(b"x").decode()}
+    with pytest.raises(ProtocolError):
+        recv.feed(bad)
+    assert not (tmp_path / "notes.txt").exists()
+    assert not list(tmp_path.glob(".lwsync-tmp-*"))
+
+
+def test_serve_file_sends_chunks(tmp_path):
+    source = tmp_path / "big.bin"
+    source.write_bytes(b"x" * (1024 * 1024 + 10))
+    sent = []
+
+    class Sink:
+        def send(self, msg):
+            sent.append(msg)
+
+    serve_file(Sink(), tmp_path, "big.bin", 3, sha256_file(source))
+    assert len(sent) == 2
+    assert sent[0]["last"] is False and sent[1]["last"] is True
+    assert all(m["version"] == 3 for m in sent)
+    joined = b"".join(base64.b64decode(m["data"]) for m in sent)
+    assert joined == source.read_bytes()

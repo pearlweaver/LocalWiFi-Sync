@@ -1,11 +1,14 @@
 import base64
+import hashlib
 import hmac
 import os
 import socket
 import threading
 from hashlib import sha256
+from pathlib import Path
 
-from sync.constants import PROTOCOL_VERSION
+from sync.constants import CHUNK_SIZE, PROTOCOL_VERSION
+from sync.files import safe_target, temp_path, write_temp_chunk
 from sync.protocol import ProtocolError, recv_message, send_message
 
 
@@ -80,3 +83,61 @@ class PeerConnection:
         except OSError:
             pass
         self.sock.close()
+
+
+class FileReceiver:
+    def __init__(self, root: Path):
+        self.root = root
+        self.pending: dict[str, dict] = {}
+
+    def feed(self, msg: dict) -> Path | None:
+        path = msg["path"]
+        target = safe_target(self.root, path)
+        entry = self.pending.get(path)
+        if entry is None:
+            entry = {"temp": temp_path(target), "digest": hashlib.sha256(), "first": True}
+            self.pending[path] = entry
+        data = base64.b64decode(msg.get("data", ""))
+        write_temp_chunk(entry["temp"], data, entry["first"])
+        entry["first"] = False
+        entry["digest"].update(data)
+        if not msg.get("last"):
+            return None
+        del self.pending[path]
+        if entry["digest"].hexdigest() != msg.get("hash"):
+            entry["temp"].unlink(missing_ok=True)
+            raise ProtocolError("file hash mismatch")
+        entry["temp"].replace(target)
+        return target
+
+
+def serve_file(peer, root: Path, rel_path: str, version: int, file_hash: str) -> None:
+    target = safe_target(root, rel_path)
+
+    def send_chunk(block: bytes, seq: int, last: bool) -> None:
+        peer.send(
+            {
+                "type": "FILE",
+                "path": rel_path,
+                "version": version,
+                "hash": file_hash,
+                "seq": seq,
+                "last": last,
+                "data": base64.b64encode(block).decode("ascii"),
+            }
+        )
+
+    with open(target, "rb") as fh:
+        current = fh.read(CHUNK_SIZE)
+        if not current:
+            send_chunk(b"", 0, True)
+            return
+        seq = 0
+        while True:
+            following = fh.read(CHUNK_SIZE)
+            if not following:
+                send_chunk(current, seq, True)
+                return
+            send_chunk(current, seq, False)
+            current = following
+            seq += 1
