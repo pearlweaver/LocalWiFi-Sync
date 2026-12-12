@@ -231,14 +231,21 @@ class SyncNode:
             return False
         with self.state_lock:
             entries = self.state.manifest()
-        peer.send({"type": "MANIFEST", "node_id": self.config.node_id, "entries": entries})
+        try:
+            peer.send({"type": "MANIFEST", "node_id": self.config.node_id, "entries": entries})
+        except OSError:
+            self.on_peer_closed(peer)
+            peer.close()
+            return False
         return True
 
     def on_peer_closed(self, peer: PeerConnection) -> None:
         with self.peers_lock:
             if self.peers.get(peer.peer_node_id) is peer:
                 del self.peers[peer.peer_node_id]
-                self.receivers.pop(peer.peer_node_id, None)
+                receiver = self.receivers.pop(peer.peer_node_id, None)
+                if receiver is not None:
+                    receiver.discard_all()
 
     def dispatch(self, peer: PeerConnection, msg: dict) -> None:
         handlers = {
@@ -339,7 +346,7 @@ class SyncNode:
         return msg
 
     def _request(self, peer: PeerConnection, path: str, remote: dict, change_id: str | None) -> None:
-        self._pending[path] = {
+        self._pending[(peer.peer_node_id, path)] = {
             "base_version": remote["base_version"],
             "node_id": remote["updated_by_node"],
             "version": remote["version"],
@@ -407,12 +414,6 @@ class SyncNode:
 
     def on_change(self, peer: PeerConnection, msg: dict) -> None:
         change_id = msg["change_id"]
-        with self.state_lock:
-            if self.state.has_handled(change_id):
-                peer.send(self._ack(change_id))
-                return
-            self.state.mark_handled(change_id)
-            self.state.save()
         remote = {
             "version": msg["new_version"],
             "hash": msg["hash"],
@@ -420,7 +421,21 @@ class SyncNode:
             "updated_by_node": msg["node_id"],
             "deleted": bool(msg.get("deleted")),
         }
-        self._handle_incoming(peer, msg["path"], remote, change_id)
+        path = msg["path"]
+        with self.state_lock:
+            if self.state.has_handled(change_id):
+                peer.send(self._ack(change_id))
+                return
+            self.state.mark_handled(change_id)
+            self.state.save()
+        try:
+            self._handle_incoming(peer, path, remote, change_id)
+        except Exception:
+            with self.state_lock:
+                if change_id in self.state.handled:
+                    self.state.handled.remove(change_id)
+                    self.state.save()
+            raise
 
     def on_manifest(self, peer: PeerConnection, msg: dict) -> None:
         for remote in msg.get("entries", []):
@@ -436,7 +451,7 @@ class SyncNode:
         if local is None or local.get("deleted"):
             return
         self._preserve_conflict(path, local)
-        self._pending[path] = {
+        self._pending[(peer.peer_node_id, path)] = {
             "base_version": msg.get("base_version", local["base_version"]),
             "node_id": msg.get("node_id"),
             "version": msg.get("version"),
@@ -461,27 +476,43 @@ class SyncNode:
         receiver = self.receivers.get(peer.peer_node_id)
         if receiver is None:
             return
-        target = receiver.feed(msg)
-        if target is None:
-            return
         path = msg["path"]
-        pending = self._pending.pop(path, None)
-        stat = target.stat()
+        key = (peer.peer_node_id, path)
+        with self.state_lock:
+            pending = self._pending.get(key)
+        if pending is None:
+            receiver.discard(path)
+            return
+        temp = receiver.feed(msg)
+        if temp is None:
+            return
+        target = safe_target(self.config.folder, path)
         with self._path_state(path):
-            entry = {
+            pending = self._pending.pop(key, None)
+            entry = self.state.get(path)
+            if pending is None or (entry is not None and entry["version"] > msg["version"]):
+                temp.unlink(missing_ok=True)
+                return
+            if target.exists():
+                on_disk = sha256_file(target)
+                if entry is None or on_disk != entry.get("hash"):
+                    self._preserve_conflict(path, {"hash": on_disk, "deleted": False})
+            temp.replace(target)
+            stat = target.stat()
+            new_entry = {
                 "version": msg["version"],
                 "hash": msg["hash"],
-                "base_version": pending["base_version"] if pending else msg["version"] - 1,
-                "updated_by_node": pending["node_id"] if pending else peer.peer_node_id,
+                "base_version": pending["base_version"],
+                "updated_by_node": peer.peer_node_id,
                 "deleted": False,
                 "mtime": stat.st_mtime_ns,
                 "size": stat.st_size,
             }
-            self.state.set_entry(path, entry)
+            self.state.set_entry(path, new_entry)
             self.state.save()
-        change_id = pending.get("change_id") if pending else None
+        change_id = pending.get("change_id")
         if change_id:
-            self.broadcast(self._change_msg(path, entry, change_id))
+            self.broadcast(self._change_msg(path, new_entry, change_id))
             peer.send(self._ack(change_id))
 
 

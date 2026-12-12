@@ -180,4 +180,87 @@ def test_path_traversal_is_refused(tmp_path):
     receiver = FileReceiver(tmp_path)
     with pytest.raises(ValueError):
         receiver.feed({"path": "../escape.txt", "version": 1, "hash": "0" * 64, "seq": 0, "last": True, "data": ""})
+    with pytest.raises(ValueError):
+        receiver.feed({"path": "/etc/passwd", "version": 1, "hash": "0" * 64, "seq": 0, "last": True, "data": ""})
+    with pytest.raises(ValueError):
+        receiver.feed({"path": ".", "version": 1, "hash": "0" * 64, "seq": 0, "last": True, "data": ""})
     assert not (tmp_path.parent / "escape.txt").exists()
+    assert not list(tmp_path.parent.glob(".lwsync-tmp-*"))
+
+
+class StubPeer:
+    def __init__(self, node_id="bob-laptop", fail_send=False):
+        self.peer_node_id = node_id
+        self.addr = ("127.0.0.1", 1)
+        self.outbound = True
+        self.fail_send = fail_send
+        self.sent = []
+        self.closed = False
+
+    def send(self, msg):
+        if self.fail_send:
+            raise OSError("peer gone")
+        self.sent.append(msg)
+
+    def close(self):
+        self.closed = True
+
+
+def test_apply_preserves_an_edit_made_during_transfer(tmp_path):
+    import base64
+    import hashlib
+    from sync.node import SyncConfig, SyncNode
+
+    folder = tmp_path / "share"
+    folder.mkdir()
+    (folder / "notes.txt").write_text("local A")
+    local_hash = hashlib.sha256(b"local A").hexdigest()
+    node = SyncNode(SyncConfig(node_id="alice-pc", network_id=1, folder=folder, port=0, peers=[],
+                               secret="s", state_dir=tmp_path / "state", scan_interval=60))
+    with node.state_lock:
+        node.state.set_entry("notes.txt", {"version": 5, "hash": local_hash, "base_version": 4,
+                                           "updated_by_node": "alice-pc", "deleted": False, "mtime": 0, "size": 6})
+        node.state.save()
+    peer = StubPeer()
+    node.receivers["bob-laptop"] = FileReceiver(folder)
+    node._pending[("bob-laptop", "notes.txt")] = {"base_version": 4, "node_id": "bob-laptop", "version": 6,
+                                                  "hash": hashlib.sha256(b"remote B").hexdigest(), "change_id": None}
+    remote = b"remote B"
+    chunks = [remote[:4], remote[4:]]
+    for seq, block in enumerate(chunks):
+        node.on_file(peer, {"type": "FILE", "path": "notes.txt", "version": 6,
+                            "hash": hashlib.sha256(remote).hexdigest(), "seq": seq,
+                            "last": seq == len(chunks) - 1, "data": base64.b64encode(block).decode()})
+        if seq == 0:
+            (folder / "notes.txt").write_text("edited mid transfer")
+    conflicts = list(folder.glob("notes.txt.conflict-*"))
+    assert len(conflicts) == 1 and conflicts[0].read_text() == "edited mid transfer"
+    assert (folder / "notes.txt").read_text() == "remote B"
+
+
+def test_manifest_send_failure_unregisters_the_peer(tmp_path):
+    from sync.node import SyncConfig, SyncNode
+
+    node = SyncNode(SyncConfig(node_id="alice-pc", network_id=1, folder=tmp_path / "share", port=0,
+                               peers=[], secret="s", state_dir=tmp_path / "state", scan_interval=60))
+    peer = StubPeer(fail_send=True)
+    assert node.on_peer_ready(peer) is False
+    assert "bob-laptop" not in node.peers
+    assert peer.closed
+
+
+def test_a_failed_change_is_not_marked_handled(tmp_path):
+    from sync.node import SyncConfig, SyncNode
+
+    node = SyncNode(SyncConfig(node_id="alice-pc", network_id=1, folder=tmp_path / "share", port=0,
+                               peers=[], secret="s", state_dir=tmp_path / "state", scan_interval=60))
+    peer = StubPeer()
+    bad = {"type": "CHANGE", "change_id": "change-1", "network_id": 1, "path": "notes.txt",
+           "base_version": 0, "new_version": 1, "node_id": "bob-laptop", "hash": "a" * 64}
+    node.on_change(peer, bad)  # requests the file, keeps the id
+    assert node.state.has_handled("change-1")
+
+    broken = {"type": "CHANGE", "change_id": "change-2", "network_id": 1}
+    with pytest.raises(KeyError):
+        node.on_change(peer, broken)
+    assert not node.state.has_handled("change-2")

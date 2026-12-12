@@ -117,14 +117,20 @@ class FileReceiver:
         self.pending: dict[str, dict] = {}
 
     def feed(self, msg: dict) -> Path | None:
+        """Write one chunk. On the final chunk with a matching hash, returns
+        the temporary path; the caller renames it into place."""
         path = msg["path"]
         target = safe_target(self.root, path)
         entry = self.pending.get(path)
         if entry is None:
             entry = {"temp": temp_path(target), "digest": hashlib.sha256(), "first": True}
             self.pending[path] = entry
-        data = base64.b64decode(msg.get("data", ""))
-        write_temp_chunk(entry["temp"], data, entry["first"])
+        try:
+            data = base64.b64decode(msg.get("data", ""))
+            write_temp_chunk(entry["temp"], data, entry["first"])
+        except Exception:
+            self.discard(path)
+            raise
         entry["first"] = False
         entry["digest"].update(data)
         if not msg.get("last"):
@@ -133,8 +139,16 @@ class FileReceiver:
         if entry["digest"].hexdigest() != msg.get("hash"):
             entry["temp"].unlink(missing_ok=True)
             raise ProtocolError("file hash mismatch")
-        entry["temp"].replace(target)
-        return target
+        return entry["temp"]
+
+    def discard(self, path: str) -> None:
+        entry = self.pending.pop(path, None)
+        if entry is not None:
+            entry["temp"].unlink(missing_ok=True)
+
+    def discard_all(self) -> None:
+        for path in list(self.pending):
+            self.discard(path)
 
 
 def serve_file(peer, root: Path, rel_path: str, version: int, file_hash: str) -> None:

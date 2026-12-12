@@ -41,12 +41,17 @@ def conflict_path(path: str, node_id: str, file_hash: str) -> str:
 
 
 def safe_target(root: Path, rel_path: str) -> Path:
-    normalized = rel_path.replace("\\", "/")
+    normalized = rel_path.replace("\\", "/").strip()
+    if not normalized or normalized in (".", ".."):
+        raise ValueError(f"empty or root path refused: {rel_path!r}")
     if normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
         raise ValueError(f"absolute path refused: {rel_path}")
+    root_resolved = root.resolve()
     target = (root / normalized).resolve()
-    if not target.is_relative_to(root.resolve()):
+    if target == root_resolved or not target.is_relative_to(root_resolved):
         raise ValueError(f"path escapes the sync folder: {rel_path}")
+    if target.is_dir():
+        raise ValueError(f"target is a directory: {rel_path}")
     return target
 
 
