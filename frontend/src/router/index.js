@@ -6,6 +6,7 @@ import RegisterView from "../views/RegisterView.vue";
 import AccountView from "../views/AccountView.vue";
 import RecordsView from "../views/RecordsView.vue";
 import NetworksView from "../views/NetworksView.vue";
+import NetworkDetailView from "../views/NetworkDetailView.vue";
 import ConflictsView from "../views/ConflictsView.vue";
 import ForbiddenView from "../views/ForbiddenView.vue";
 import NotFoundView from "../views/NotFoundView.vue";
@@ -18,6 +19,7 @@ const router = createRouter({
     { path: "/register", name: "register", component: RegisterView, meta: { guestOnly: true } },
     { path: "/account", name: "account", component: AccountView, meta: { requiresAuth: true } },
     { path: "/networks", name: "networks", component: NetworksView, meta: { requiresAuth: true } },
+    { path: "/networks/:id", name: "network-detail", component: NetworkDetailView, meta: { requiresAuth: true } },
     { path: "/networks/:id/conflicts", name: "conflicts", component: ConflictsView, meta: { requiresAuth: true } },
     { path: "/records", name: "records", component: RecordsView, meta: { requiresAuth: true } },
     { path: "/forbidden", name: "forbidden", component: ForbiddenView },
