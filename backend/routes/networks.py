@@ -4,10 +4,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.db import get_db
-from backend.deps import current_user, member_of
+from backend.deps import admin_of, current_user, member_of
 from backend.errors import ApiError
 from backend.models import Conflict, Invite, JoinRequest, Membership, Network, User
-from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut
+from backend.schemas import DiscoverItem, JoinIn, JoinOut, JoinRequestIn, JoinRequestOut, NetworkDetailOut, NetworkIn, NetworkListItem, NetworkOut, NetworkUpdateIn
 from backend.security import hash_token
 from backend.utils import folder_name, iso
 
@@ -196,3 +196,20 @@ def join_network(body: JoinIn, user: User = Depends(current_user), db: Session =
         db.rollback()
         raise ApiError(400, "already_member", "already a member of this network")
     return {"network_id": invite.network_id, "role": "user"}
+
+
+@router.patch("/{network_id}", response_model=NetworkDetailOut)
+def update_network(
+    network_id: int,
+    body: NetworkUpdateIn,
+    row: Membership = Depends(admin_of),
+    db: Session = Depends(get_db),
+) -> dict:
+    fields = body.model_fields_set
+    if not fields:
+        raise ApiError(400, "nothing_to_update", "no fields to update")
+    net = db.get(Network, network_id)
+    for field in fields:
+        setattr(net, field, getattr(body, field))
+    db.commit()
+    return network_detail_payload(db, net, row.role)
