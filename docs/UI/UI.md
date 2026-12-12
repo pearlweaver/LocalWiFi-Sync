@@ -102,8 +102,8 @@ The Home hero and the intro are the only sections shown to logged-out visitors, 
 | `/login` | Login | Logged out | Delivered |
 | `/account` | Change password and log out | Logged in | Delivered |
 | `/records` | Record form and records list | Logged in | Kept until submission |
-| `/networks` | Networks grid, create, join, discover, and admin requests | Logged in | Delivered |
-| `/networks/:id/conflicts` | Conflict list and resolution | Network admin | Delivered |
+| `/networks` | Networks grid, create, join, and discover | Logged in | Delivered |
+| `/networks/:id` | Network details (editable by admins), members, join requests, and conflicts | Logged in; requests and conflicts are admin only | Delivered |
 | `/forbidden` and `*` | `403` page and not found page | Everyone | Delivered |
 
 The first five are the pages the Phase 2 handout requires. Match the backend `RecordIn` schema in `backend/schemas.py` and `docs/API.md`, which accepts `title` (required, 1 to 200 characters) and `phone` (optional, 7 to 15 digits with optional leading `+`). The `phone` field is Fernet-encrypted at rest.

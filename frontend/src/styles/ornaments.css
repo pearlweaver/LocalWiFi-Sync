@@ -904,6 +904,13 @@ nav a:hover {
   align-items: center;
   gap: 22px;
   flex-wrap: wrap;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+a.network-card:hover,
+a.network-card:focus-visible {
+  background: rgba(255, 255, 255, 0.85);
 }
 .network-card h3 {
   font-size: 20px;
