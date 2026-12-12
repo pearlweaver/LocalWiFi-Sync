@@ -865,6 +865,28 @@ nav a:hover {
 .detail-form {
   margin-top: 22px;
 }
+.member-list {
+  list-style: none;
+  padding: 0;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 18px 4px;
+  border-bottom: var(--rule);
+}
+.member-row:last-child {
+  border-bottom: 0;
+}
+.member-row h3 {
+  font-size: 17px;
+  font-weight: 700;
+}
 .network-list {
   list-style: none;
   padding: 0;
