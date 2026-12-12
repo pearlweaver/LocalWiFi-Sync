@@ -1,13 +1,18 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import SectionHeader from "./SectionHeader.vue";
 import StatePanel from "./StatePanel.vue";
 import { ApiError, apiRequest } from "../api/client";
+import { sessionExpiredRedirect } from "../session/session";
 
 const props = defineProps({
   networkId: { type: Number, required: true },
 });
 const emit = defineEmits(["changed"]);
+
+const route = useRoute();
+const router = useRouter();
 
 const requests = ref([]);
 const state = ref("loading");
@@ -27,6 +32,10 @@ async function loadRequests() {
     requests.value = await apiRequest(`/networks/${props.networkId}/admin/requests`);
     state.value = requests.value.length ? "list" : "empty";
   } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      await router.push(sessionExpiredRedirect(route.fullPath));
+      return;
+    }
     error.value = err instanceof ApiError ? err.message : "The server did not answer.";
     state.value = "error";
   }
@@ -35,6 +44,7 @@ async function loadRequests() {
 async function decideRequest(request, approve) {
   deciding.value = request.id;
   decisionError.value = "";
+  let expired = false;
   try {
     await apiRequest(`/networks/${props.networkId}/admin/requests/${request.id}`, {
       method: "POST",
@@ -42,11 +52,16 @@ async function decideRequest(request, approve) {
     });
     emit("changed");
   } catch (err) {
-    decisionError.value = err instanceof ApiError ? err.message : "The server did not answer.";
+    if (err instanceof ApiError && err.status === 401) {
+      expired = true;
+      await router.push(sessionExpiredRedirect(route.fullPath));
+    } else {
+      decisionError.value = err instanceof ApiError ? err.message : "The server did not answer.";
+    }
   } finally {
-    await loadRequests();
     deciding.value = null;
   }
+  if (!expired) await loadRequests();
 }
 
 onMounted(loadRequests);

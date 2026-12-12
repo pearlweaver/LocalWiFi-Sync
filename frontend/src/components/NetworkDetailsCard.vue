@@ -1,14 +1,19 @@
 <script setup>
 import { computed, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import FormField from "./FormField.vue";
 import ScallopedButton from "./ScallopedButton.vue";
 import StatusPill from "./StatusPill.vue";
 import { ApiError, apiRequest } from "../api/client";
+import { sessionExpiredRedirect } from "../session/session";
 
 const props = defineProps({
   network: { type: Object, required: true },
 });
 const emit = defineEmits(["saved"]);
+
+const route = useRoute();
+const router = useRouter();
 
 const isAdmin = computed(() => props.network.role === "admin");
 
@@ -52,6 +57,10 @@ async function save() {
     emit("saved", updated);
     editing.value = false;
   } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await router.push(sessionExpiredRedirect(route.fullPath));
+      return;
+    }
     if (error instanceof ApiError && error.fields) {
       errors.value = error.fields;
     } else if (error instanceof ApiError) {

@@ -45,14 +45,16 @@ function mountDetail() {
   return mount(NetworkDetailView, { global: { plugins: [router] } });
 }
 
-function mockApi({ network = detail, members = [], requests = [], conflicts = [], conflictError, patch, patchError } = {}) {
+function mockApi({ network = detail, members = [], requests = [], requestsError, conflicts = [], conflictError, patch, patchError } = {}) {
   apiRequest.mockImplementation((path, options) => {
     if (path === "/auth/me") return Promise.reject(new ApiError(401, "not_authenticated", "login required"));
     if (path === "/networks/1/members") return Promise.resolve(members);
-    if (path === "/networks/1/admin/requests" && options?.method === "POST") {
+    if (path.startsWith("/networks/1/admin/requests/") && options?.method === "POST") {
       return Promise.resolve({ id: 7, status: "approved" });
     }
-    if (path === "/networks/1/admin/requests") return Promise.resolve(requests);
+    if (path === "/networks/1/admin/requests") {
+      return requestsError ? Promise.reject(requestsError) : Promise.resolve(requests);
+    }
     if (path.startsWith("/networks/1/admin/conflicts/") && options?.method === "POST") {
       return Promise.resolve({ id: 7, status: "resolved" });
     }
@@ -321,5 +323,30 @@ describe("NetworkDetailView", () => {
     await flushPromises();
     expect(wrapper.find("#conflicts-title").exists()).toBe(false);
     expect(apiRequest).not.toHaveBeenCalledWith("/networks/1/admin/conflicts");
+  });
+
+  it("redirects to login when the session expired while loading requests", async () => {
+    mockApi({
+      network: { ...detail, role: "admin" },
+      requestsError: new ApiError(401, "token_expired", "token expired"),
+    });
+    mountDetail();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("login");
+    expect(router.currentRoute.value.query.expired).toBe("1");
+  });
+
+  it("redirects to login when the session expired while saving details", async () => {
+    mockApi({
+      network: { ...detail, role: "admin" },
+      patchError: new ApiError(401, "token_expired", "token expired"),
+    });
+    const wrapper = mountDetail();
+    await flushPromises();
+    await wrapper.get("#edit-network").trigger("click");
+    await wrapper.get("#edit-network-form").trigger("submit");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("login");
+    expect(router.currentRoute.value.query.expired).toBe("1");
   });
 });
