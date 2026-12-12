@@ -19,7 +19,7 @@ def register(body: RegisterIn, db: Session = Depends(get_db)) -> dict:
     if db.scalar(select(User.id).where(User.email == body.email)) is not None:
         raise ApiError(400, "email_taken", "email is already registered")
     phone = encrypt_text(body.phone) if body.phone else None
-    user = User(email=body.email, password_hash=hash_password(body.password), phone_encrypted=phone)
+    user = User(name=body.name, email=body.email, password_hash=hash_password(body.password), phone_encrypted=phone)
     db.add(user)
     try:
         db.commit()
