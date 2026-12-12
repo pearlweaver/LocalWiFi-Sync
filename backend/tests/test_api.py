@@ -298,6 +298,24 @@ def test_discover_lists_visible_networks_only(login):
     assert admin.get(f"{A}/networks/discover").json() == []
 
 
+def test_network_detail_member_only(login, make_client, db):
+    admin = login("admin@example.com")
+    member = login("member@example.com")
+    outsider = login("outsider@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "description": "mesh", "folder": "/srv/sync"})
+    token = admin.post(f"{A}/networks/1/admin/invites").json()["token"]
+    member.post(f"{A}/networks/join", json={"token": token, "folder": "/srv/sync"})
+    seed_conflict(db)
+    assert make_client().get(f"{A}/networks/1").status_code == 401
+    assert outsider.get(f"{A}/networks/1").status_code == 403
+    assert admin.get(f"{A}/networks/999").status_code == 403
+    body = member.get(f"{A}/networks/1").json()
+    assert body["name"] == "Home lab" and body["description"] == "mesh"
+    assert body["folder"] == "/srv/sync" and body["visible"] is True
+    assert body["role"] == "user" and body["member_count"] == 2 and body["open_conflicts"] == 1
+    assert body["created_at"]
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")

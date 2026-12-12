@@ -237,6 +237,28 @@ Response `200`:
 
 `folder_name` is the last segment of the network folder; joining users must pick a folder with the same name. `requested` is `true` while the caller has a pending join request. Networks with `visible: false` never appear.
 
+### GET /networks/{network_id}
+
+Returns one network's details for a member. Requires a valid token.
+
+Response `200`:
+
+```json
+{
+  "id": 1,
+  "name": "Home lab",
+  "description": "Mesh for the lab laptops",
+  "folder": "/home/alice/SyncShare",
+  "visible": true,
+  "role": "admin",
+  "created_at": "2026-11-29T10:00:00Z",
+  "member_count": 5,
+  "open_conflicts": 1
+}
+```
+
+Rules: `role` is the caller's membership role. Non-members and unknown network ids both return `403` (`not_a_member`), so the endpoint does not reveal which networks exist. No token returns `401`.
+
 ### POST /networks
 
 Creates a network. The caller becomes its admin. Requires a valid token.
