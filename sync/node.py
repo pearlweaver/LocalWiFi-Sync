@@ -544,6 +544,89 @@ class SyncNode:
         except (OSError, ValueError):
             pass
 
+    def apply_server_change(self, change: dict) -> bool:
+        change_id = change["change_id"]
+        path = change["path"]
+        deleted = change["hash"] == ""
+        with self.state_lock:
+            if self.state.has_handled(change_id):
+                return False
+            local = self.state.get(path)
+        incoming = {
+            "version": change["new_version"],
+            "hash": change["hash"],
+            "base_version": change["base_version"],
+            "updated_by_node": change["node_id"],
+            "deleted": deleted,
+        }
+        decision = "apply" if local is None else decide(local, incoming)
+        if decision in ("ignore", "conflict_local"):
+            with self.state_lock:
+                self.state.mark_handled(change_id)
+                self.state.save()
+            return False
+        if decision == "conflict_incoming":
+            self._preserve_conflict(path, local)
+        if deleted:
+            with self._path_state(path):
+                target = safe_target(self.config.folder, path)
+                if target.exists():
+                    target.unlink()
+                entry = {
+                    "version": change["new_version"],
+                    "hash": "",
+                    "base_version": change["base_version"],
+                    "updated_by_node": change["node_id"],
+                    "deleted": True,
+                    "mtime": 0,
+                    "size": 0,
+                }
+                self.state.set_entry(path, entry)
+                self.state.mark_handled(change_id)
+                self.state.save()
+            self.broadcast(self._change_msg(path, entry, change_id))
+            return True
+        with self.state_lock:
+            source = None
+            if local is not None and local.get("hash") == change["hash"]:
+                source = safe_target(self.config.folder, path)
+            else:
+                for other, entry in self.state.files.items():
+                    if not entry.get("deleted") and entry.get("hash") == change["hash"]:
+                        candidate = safe_target(self.config.folder, other)
+                        if candidate.exists():
+                            source = candidate
+                            break
+        if source is None:
+            with self.state_lock:
+                known = {c["change_id"] for c in self.state.server_pending}
+                if change_id not in known:
+                    while len(self.state.server_pending) >= 200:
+                        self.state.server_pending.pop(0)
+                    self.state.server_pending.append(change)
+                    self.state.save()
+            return False
+        with self._path_state(path):
+            target = safe_target(self.config.folder, path)
+            if source != target:
+                shutil.copy2(source, target)
+            stat = target.stat()
+            entry = {
+                "version": change["new_version"],
+                "hash": change["hash"],
+                "base_version": change["base_version"],
+                "updated_by_node": change["node_id"],
+                "deleted": False,
+                "mtime": stat.st_mtime_ns,
+                "size": stat.st_size,
+            }
+            self.state.set_entry(path, entry)
+            self.state.mark_handled(change_id)
+            self.state.server_pending = [c for c in self.state.server_pending if c["change_id"] != change_id]
+            self.state.save()
+        self.broadcast(self._change_msg(path, entry, change_id))
+        return True
+
     def on_file(self, peer: PeerConnection, msg: dict) -> None:
         receiver = self.receivers.get(peer.peer_node_id)
         if receiver is None:
