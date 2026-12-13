@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session
 from backend.db import get_db
 from backend.deps import node_key
 from backend.errors import ApiError
-from backend.models import Change, Network, Node, SyncFile
-from backend.schemas import NodeChangeIn, NodeChangeOut, NodeIn, NodeOut
+from backend.models import Change, Conflict, Network, Node, SyncFile
+from backend.routes.admin import conflict_out
+from backend.schemas import ConflictOut, NodeChangeIn, NodeChangeOut, NodeConflictIn, NodeIn, NodeOut
 from backend.utils import iso
 
 router = APIRouter(prefix="/networks/{network_id}", tags=["nodes"])
@@ -108,3 +109,39 @@ def list_changes(
         query = query.where(Change.created_at >= since)
     rows = db.scalars(query.order_by(Change.created_at, Change.change_id).limit(500)).all()
     return [change_out(c) for c in rows]
+
+
+@router.post("/conflicts", response_model=ConflictOut)
+def report_conflict(
+    network_id: int,
+    body: NodeConflictIn,
+    _: None = Depends(node_key),
+    db: Session = Depends(get_db),
+) -> dict:
+    if db.get(Network, network_id) is None:
+        raise ApiError(404, "not_found", "network not found")
+    existing = db.scalar(
+        select(Conflict).where(
+            Conflict.network_id == network_id,
+            Conflict.path == body.path,
+            Conflict.main_hash == body.main_hash,
+            Conflict.other_hash == body.other_hash,
+            Conflict.status == "open",
+        )
+    )
+    if existing is not None:
+        return conflict_out(existing)
+    row = Conflict(
+        network_id=network_id,
+        path=body.path,
+        base_version=body.base_version,
+        main_node_id=body.main_node_id,
+        main_hash=body.main_hash,
+        other_node_id=body.other_node_id,
+        other_hash=body.other_hash,
+        status="open",
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return conflict_out(row)

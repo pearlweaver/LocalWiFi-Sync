@@ -506,6 +506,23 @@ def test_node_change_report_is_idempotent_and_feeds_files(login, make_client, db
     assert node.post(f"{A}/networks/1/changes", json=change).status_code == 401
 
 
+def test_node_conflict_report_dedupes_while_open(login, make_client):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    node = make_client()
+    headers = {"X-Node-Key": "test-node-key"}
+    body = {"path": "notes.txt", "base_version": 4, "main_node_id": "bob-laptop",
+            "main_hash": "b" * 64, "other_node_id": "alice-pc", "other_hash": "a" * 64}
+    first = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert first.status_code == 200 and first.json()["main"] == {"node_id": "bob-laptop", "hash": "b" * 64}
+    second = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert second.json()["id"] == first.json()["id"]
+    admin.post(f"{A}/networks/1/admin/conflicts/{first.json()['id']}/resolve", json={"keep": "main"})
+    third = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert third.json()["id"] != first.json()["id"]
+    assert node.post(f"{A}/networks/1/conflicts", json=body).status_code == 401
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")
