@@ -271,6 +271,20 @@ class NodeChangeOut(BaseModel):
     created_at: str
 
 
+class NodeConflictIn(BaseModel):
+    path: str = Field(max_length=1024)
+    base_version: int = Field(ge=0)
+    main_node_id: str = Field(min_length=1, max_length=100)
+    main_hash: str = Field(min_length=1, max_length=64)
+    other_node_id: str = Field(min_length=1, max_length=100)
+    other_hash: str = Field(min_length=1, max_length=64)
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, v: str) -> str:
+        return check_folder(v)
+
+
 class ActivityOut(BaseModel):
     id: int
     kind: str

@@ -590,6 +590,25 @@ Query: `since` (optional ISO timestamp) returns changes with `created_at >= sinc
 
 Each row has the same shape as the `POST` response, so `deleted` is always present. A node sends the `created_at` of the last row it saw and dedupes by `change_id`.
 
+### POST /networks/{network_id}/conflicts
+
+Reports a conflict a node detected, so an admin can resolve it in the web app.
+
+Request:
+
+```json
+{
+  "path": "notes.txt",
+  "base_version": 4,
+  "main_node_id": "bob-laptop",
+  "main_hash": "3a7bd3e2...",
+  "other_node_id": "alice-pc",
+  "other_hash": "9f86d081..."
+}
+```
+
+`main` is the winning side (higher version, then node id) and `other` the losing side, so every node reports the same labels. Response `200` is the conflict object from `GET /networks/{network_id}/admin/conflicts`. While a conflict with the same path and both hashes is open, repeated reports return the same row instead of creating duplicates. `404` for an unknown network.
+
 ## Records
 
 Form records owned by the caller. The `phone` field is encrypted at rest with Fernet and returned decrypted. A record that belongs to another user returns `404`. All routes require a valid token.
