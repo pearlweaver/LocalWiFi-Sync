@@ -1,6 +1,7 @@
 import json
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 
 
@@ -48,3 +49,30 @@ class Reporter:
                     self.node.state.save()
             pushed += 1
         return pushed
+
+    def poll(self) -> int:
+        node = self.node
+        with node.state_lock:
+            cursor = node.state.poll_cursor
+        suffix = f"?since={urllib.parse.quote(cursor)}" if cursor else ""
+        changes = self._request("GET", f"/networks/{node.network_id}/changes{suffix}") or []
+        if cursor is None:
+            if changes:
+                with node.state_lock:
+                    node.state.poll_cursor = changes[-1]["created_at"]
+                    node.state.save()
+            return 0
+        applied = 0
+        with node.state_lock:
+            pending = list(node.state.server_pending)
+        for change in pending:
+            if node.apply_server_change(change):
+                applied += 1
+        for change in changes:
+            if node.apply_server_change(change):
+                applied += 1
+        with node.state_lock:
+            if changes:
+                node.state.poll_cursor = changes[-1]["created_at"]
+            node.state.save()
+        return applied
