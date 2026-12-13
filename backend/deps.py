@@ -1,8 +1,10 @@
+import hmac
 import jwt
 from typing import Optional
-from fastapi import Cookie, Depends
+from fastapi import Cookie, Depends, Header
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from backend.config import NODE_KEY
 from backend.db import get_db
 from backend.errors import ApiError
 from backend.models import Membership, User
@@ -35,3 +37,8 @@ def admin_of(row: Membership = Depends(member_of)) -> Membership:
     if row.role != "admin":
         raise ApiError(403, "admin_required", "admin role required")
     return row
+
+
+def node_key(x_node_key: Optional[str] = Header(default=None)) -> None:
+    if not NODE_KEY or not x_node_key or not hmac.compare_digest(x_node_key, NODE_KEY):
+        raise ApiError(401, "not_authenticated", "invalid node key")

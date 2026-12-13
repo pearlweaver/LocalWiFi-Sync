@@ -6,6 +6,7 @@ os.environ["JWT_SECRET"] = "t" * 40
 os.environ["FERNET_KEY"] = Fernet.generate_key().decode()
 os.environ["SERVER_IP"] = "192.168.1.20"
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["NODE_KEY"] = "test-node-key"
 
 import pytest
 from fastapi.testclient import TestClient

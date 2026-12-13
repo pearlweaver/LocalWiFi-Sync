@@ -228,6 +228,23 @@ class MemberRemovedOut(BaseModel):
     removed: bool
 
 
+class NodeIn(BaseModel):
+    hostname: str = Field(max_length=255)
+    ip: Optional[str] = Field(default=None, max_length=45)
+
+    @field_validator("hostname")
+    @classmethod
+    def valid_hostname(cls, v: str) -> str:
+        return check_name(v)
+
+
+class NodeOut(BaseModel):
+    node_id: str
+    hostname: str
+    ip: str
+    last_seen: str
+
+
 class ActivityOut(BaseModel):
     id: int
     kind: str
