@@ -6,6 +6,7 @@ os.environ["JWT_SECRET"] = "t" * 40
 os.environ["FERNET_KEY"] = Fernet.generate_key().decode()
 os.environ["SERVER_IP"] = "192.168.1.20"
 os.environ["COOKIE_SECURE"] = "false"
+os.environ["NODE_KEY"] = "test-node-key"
 
 import pytest
 from fastapi.testclient import TestClient
@@ -57,9 +58,9 @@ PASSWORD = "correct-horse-12"
 
 @pytest.fixture
 def login(make_client):
-    def do(email: str, phone: str | None = None) -> TestClient:
+    def do(email: str, phone: str | None = None, name: str = "Test User") -> TestClient:
         c = make_client()
-        body = {"email": email, "password": PASSWORD}
+        body = {"name": name, "email": email, "password": PASSWORD}
         if phone:
             body["phone"] = phone
         assert c.post("/api/v1/auth/register", json=body).status_code == 201

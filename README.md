@@ -4,10 +4,11 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
-- Backend (FastAPI, PostgreSQL): accounts, networks, invites, admin conflict routes, records, `/whoami`, and the health endpoint work; live database link checks are pending
-- Phase 2 backend: the records API supports `title`, `phone`, and `description`. See the [laptop integration and VM2 setup guide](docs/VM2.md).
-- Sync nodes (discovery, manifests, transfer): in progress
-- Web frontend (Vue 3): planned
+- Phase 2 backend supports `title`, `phone`, and `description` for records. See the [laptop integration and VM2 setup guide](docs/VM2.md).
+
+- Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, member removal, an activity log, node reporting routes (`X-Node-Key`), records, `/whoami`, and the health endpoint work; node reporting has been exercised against live PostgreSQL
+- Sync nodes: the peer-to-peer engine works on one LAN - UDP discovery (including same-machine testing), authenticated connections, manifest exchange, SHA-256 verified transfers, tombstones, deterministic conflict copies, and optional reporting to the backend with admin resolution delivery
+- Web frontend (Vue 3): Home, Register, Login, Account, Networks, Network detail (editable details, members, activity log, join requests, and conflicts), Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission
 - HTTPS and containerized deployment: planned
 
 Only the features listed as working are built. The rest describe the design.
@@ -31,10 +32,37 @@ flowchart LR
 ## How sync works
 
 - Nodes find each other with a UDP broadcast on a fixed port, then open a TCP connection on port 9000.
-- Nodes exchange a manifest of each file's path, size, modification time, and SHA-256 hash. Each node then requests the files it lacks or has out of date.
+- Every connection starts with a handshake that proves both nodes know the network's shared secret (`SYNC_SECRET`); a mismatch closes the connection before any file moves.
+- Nodes exchange a manifest of each file's path, version, size, base version, owning node, and SHA-256 hash. Each node then requests the files it lacks or has out of date.
 - A change reaches nodes that cannot see the editor directly, because peers relay it.
 - Each change carries a unique ID. Each node records the IDs it has already handled, so changes do not loop.
 - Received files are written to a temporary name and renamed only after the hash matches.
+- Deletions are tombstones: they carry a version, so a deleted file is not restored by a peer that still has it.
+- Each node keeps its manifest and handled change IDs in a state file outside the shared folder, so a restart does not replay old changes.
+- A node started with a backend URL registers itself, reports its changes and conflicts, and polls for backend changes, so an admin's conflict resolution arrives as an ordinary edit.
+
+### Running a sync node
+
+```bash
+python -m sync.node --folder /home/you/SyncShare --network-id 1 --port 9000 \
+    --secret "$SYNC_SECRET"
+```
+
+`--node-id` defaults to the hostname, `--secret` to `SYNC_SECRET`, and
+`--state-dir` to `~/.localwifi-sync/node-<node-id>`. Every node of one network
+must use the same secret, network id, and folder name. Nodes find each other
+automatically: each broadcasts a `HELLO` on UDP port 9001 every 5 seconds and
+dials the nodes that answer for the same network. `--peer HOST:PORT` still adds
+a manual peer (repeatable) for networks where broadcast does not reach,
+`--discovery-port` and `--discovery-target HOST:PORT` change the listening and
+sending addresses, and `--no-discovery` turns the automatic search off. Each
+node on one machine needs a distinct `--node-id` (the default is the hostname).
+
+To connect a node to the backend, add `--server http://<backend>:8000` and
+`--node-key <NODE_KEY>` (or set `SYNC_SERVER_URL` and `NODE_KEY` in `.env`).
+The node then registers itself, reports its changes and conflicts, and applies
+admin conflict resolutions from the web app. Without `--server` it syncs
+peer-to-peer only.
 
 ## Conflict handling
 
@@ -67,7 +95,7 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
 
 ## Tech stack
 
-- Sync nodes: Python `socket` module (standard library)
+- Sync nodes: Python standard library (`socket`, `threading`, `urllib` for backend reporting)
 - Backend: FastAPI on Python 3.12, with PyJWT, bcrypt, cryptography (Fernet), and python-dotenv
 - Database: PostgreSQL 16, with SQLAlchemy ORM and psycopg2-binary
 - Frontend: Vue 3 and Vite, with vue-router and fetch
@@ -90,13 +118,27 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
    pip install -r backend/requirements.txt
    ```
 
-   To run the tests, also run `pip install -r backend/requirements-dev.txt` and then `python -m pytest backend/tests`.
+   To run the tests, also run `pip install -r backend/requirements-dev.txt` and then `python -m pytest backend/tests sync/tests`.
 
 2. Create the database:
 
    ```sql
    CREATE USER localwifi WITH PASSWORD 'choose-a-password';
    CREATE DATABASE localwifi_sync OWNER localwifi;
+   ```
+
+   If the database already exists from an earlier version, add the display name column before running this version:
+
+   ```sql
+   ALTER TABLE users ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT '';
+   ```
+
+   The networks table also gained columns:
+
+   ```sql
+   ALTER TABLE networks ADD COLUMN description VARCHAR(500);
+   ALTER TABLE networks ADD COLUMN folder VARCHAR(1024) NOT NULL DEFAULT '';
+   ALTER TABLE networks ADD COLUMN visible BOOLEAN NOT NULL DEFAULT TRUE;
    ```
 
 3. Copy the example environment file and fill in real values:
@@ -113,6 +155,16 @@ Sensitive profile fields such as phone numbers are encrypted at rest with Fernet
 
 5. Check the health endpoint at `http://127.0.0.1:8000/api/v1/health`.
 
+6. Run the web frontend in a second terminal:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Vite serves the app and proxies `/api` to `http://127.0.0.1:8000`. For a production bundle, run `npm run build` and serve `frontend/dist` with Nginx (not yet set up). The frontend tests run with `npm test -- --run`.
+
 ## Configuration
 
 `.env` is listed in `.gitignore` and must never be committed. `.env.example` lists every variable with a placeholder value:
@@ -123,15 +175,21 @@ JWT_SECRET=replace-with-a-long-random-string
 FERNET_KEY=replace-with-a-fernet-key
 COOKIE_SECURE=false
 SERVER_IP=replace-with-this-machines-LAN-IP
+NODE_KEY=replace-with-a-node-key
+SYNC_SECRET=replace-with-a-shared-network-secret
+SYNC_NODE_ID=replace-with-a-node-id
+SYNC_NETWORK_ID=1
+SYNC_FOLDER=replace-with-the-folder-to-sync
+SYNC_SERVER_URL=http://127.0.0.1:8000
 ```
 
-`COOKIE_SECURE` stays `false` until HTTPS is enabled, because browsers drop Secure cookies over plain HTTP. `SERVER_IP` supplies the IP address for the health endpoint, since `gethostbyname()` returns `127.0.1.1` on Ubuntu.
+`COOKIE_SECURE` stays `false` until HTTPS is enabled, because browsers drop Secure cookies over plain HTTP. `SERVER_IP` supplies the IP address for the health endpoint, since `gethostbyname()` returns `127.0.1.1` on Ubuntu. `NODE_KEY` is the shared key sync nodes send in the `X-Node-Key` header; `SYNC_*` variables are defaults for the sync node (see "Running a sync node").
 
 ## Testing the connection
 
-To confirm two machines can talk, run a sync node on each one and bind the listener to `0.0.0.0`. Connect from the second machine to the first machine's LAN IP on port 9000. If the connection is refused, check that the port is allowed in the firewall, for example Windows Defender Firewall.
+Two machines on the same Wi-Fi: start a sync node on each with the same secret and network id, a different node id, and a different folder (see "Running a sync node"). They discover each other, and the folders converge within seconds - drop a file into one folder to see it appear in the other. If they do not connect, check that TCP port 9000 and UDP port 9001 are allowed in the firewall (for example Windows Defender Firewall) and that both machines are on the same subnet.
 
-For local testing, bind to `127.0.0.1` and connect from the same machine. The server then sees the client as `127.0.0.1`.
+One machine: run two nodes with distinct `--node-id`, `--port`, `--folder`, and `--state-dir`. Discovery reaches both nodes through the loopback broadcast, or pass `--peer 127.0.0.1:<port>` to connect them directly.
 
 ## API
 
@@ -146,11 +204,22 @@ The full API contract, including request and response fields, error format, and 
 | POST | `/auth/logout` | Clear the JWT cookie |
 | GET | `/auth/me` | Current user and per-network roles |
 | POST | `/auth/change-password` | Change the password |
+| GET | `/networks` | List networks you belong to |
+| GET | `/networks/discover` | List visible networks you can request to join |
 | POST | `/networks` | Create a network; the caller becomes admin |
-| POST | `/networks/join` | Join with an invite token |
+| POST | `/networks/join` | Join with an invite token and a matching folder |
+| GET, PATCH | `/networks/{network_id}` | One network's details; admins edit name, description, and visibility |
+| GET | `/networks/{network_id}/members` | List members (emails only for admins) |
+| DELETE | `/networks/{network_id}/members/{user_id}` | Remove a member (admin only, never yourself) |
+| GET | `/networks/{network_id}/activity` | Latest 50 activity rows (members only) |
+| POST | `/networks/{network_id}/join-requests` | Request to join a visible network |
+| GET, POST | `/networks/{network_id}/admin/requests[/{id}]` | List pending join requests, approve or deny (admin only) |
 | POST | `/networks/{network_id}/admin/invites` | Create a single-use invite token (admin only) |
 | GET | `/networks/{network_id}/admin/conflicts` | List open conflicts (admin only) |
 | POST | `/networks/{network_id}/admin/conflicts/{id}/resolve` | Resolve a conflict with `main` or `other` (admin only) |
+| PUT | `/networks/{network_id}/nodes/{node_id}` | Sync node heartbeat (`X-Node-Key`) |
+| POST, GET | `/networks/{network_id}/changes` | Sync node reports a change, or lists changes since a cursor |
+| POST | `/networks/{network_id}/conflicts` | Sync node reports a detected conflict |
 | POST, GET | `/records` | Create a record, or list your own records |
 | GET, PUT, DELETE | `/records/{id}` | Read, replace, or delete one of your records |
 
@@ -173,6 +242,10 @@ LocalWiFi-Sync/
 - Bluetooth is not supported.
 - Three-way merge for text files is not built. All conflicts currently use keep-both.
 - Delta transfer and encryption of file contents are not built.
+- Sync peers are authenticated with one shared network secret; per-node keys or backend-signed membership tokens are future work.
+- A sync node detects changes by polling (no OS file watcher), and it polls the backend instead of receiving pushes.
+- Backend reporting uses one shared `NODE_KEY`; per-node keys and revocation are future work.
+- UDP discovery relies on broadcast; networks that block it need `--peer`.
 - Access from outside the local network is not supported. It would need a public IP, port forwarding, and additional security.
 
 ## License
