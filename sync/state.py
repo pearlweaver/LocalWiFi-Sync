@@ -38,6 +38,9 @@ class NodeState:
         self.state_dir = state_dir
         self.files: dict[str, dict] = {}
         self.handled: list[str] = []
+        self.pending_reports: list[dict] = []
+        self.poll_cursor: str | None = None
+        self.server_pending: list[str] = []
 
     @property
     def path(self) -> Path:
@@ -58,12 +61,26 @@ class NodeState:
             return state
         state.files = data.get("files", {})
         state.handled = data.get("handled", [])
+        state.pending_reports = data.get("pending_reports", [])
+        state.poll_cursor = data.get("poll_cursor")
+        state.server_pending = data.get("server_pending", [])
         return state
 
     def save(self) -> None:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         temp = self.state_dir / "state.json.tmp"
-        temp.write_text(json.dumps({"node_id": self.node_id, "files": self.files, "handled": self.handled}))
+        temp.write_text(
+            json.dumps(
+                {
+                    "node_id": self.node_id,
+                    "files": self.files,
+                    "handled": self.handled,
+                    "pending_reports": self.pending_reports,
+                    "poll_cursor": self.poll_cursor,
+                    "server_pending": self.server_pending,
+                }
+            )
+        )
         os.replace(temp, self.path)
 
     def manifest(self) -> list[dict]:

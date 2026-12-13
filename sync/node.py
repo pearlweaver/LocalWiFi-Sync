@@ -15,7 +15,7 @@ from sync import constants
 from sync.discovery import Discovery
 from sync.files import conflict_path, safe_target, scan_folder, sha256_file
 from sync.peer import FileReceiver, PeerConnection, serve_file
-from sync.reconcile import decide
+from sync.reconcile import decide, winner
 from sync.state import NodeState, bump_entry, recreate_entry
 
 
@@ -34,6 +34,9 @@ class SyncConfig:
     discovery_target: tuple[str, int] = ("255.255.255.255", constants.DISCOVERY_PORT)
     discovery_interval: float = constants.DISCOVERY_INTERVAL
     discovery_timeout: float = constants.DISCOVERY_TIMEOUT
+    server_url: str = ""
+    node_key: str = ""
+    report_interval: float = 10.0
 
 
 def parse_args(argv: list[str] | None = None) -> SyncConfig:
@@ -50,6 +53,9 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
     parser.add_argument("--secret", default=os.environ.get("SYNC_SECRET"))
     parser.add_argument("--state-dir", default=None)
     parser.add_argument("--scan-interval", type=float, default=constants.SCAN_INTERVAL)
+    parser.add_argument("--server", default=os.environ.get("SYNC_SERVER_URL", ""), metavar="URL")
+    parser.add_argument("--node-key", default=os.environ.get("NODE_KEY"))
+    parser.add_argument("--report-interval", type=float, default=10.0)
     args = parser.parse_args(argv)
 
     if args.network_id is None:
@@ -83,6 +89,9 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
         discovery_enabled=not args.no_discovery,
         discovery_port=args.discovery_port,
         discovery_target=(target_host, int(target_port)),
+        server_url=args.server,
+        node_key=args.node_key or "",
+        report_interval=args.report_interval,
     )
 
 
@@ -368,6 +377,7 @@ class SyncNode:
         with self.state_lock:
             for change in changes:
                 self.state.mark_handled(change["change_id"])
+                self._queue_report({"type": "change", **change})
             self.state.save()
         for change in changes:
             self._sent_changes[change["change_id"]] = {"path": change["path"]}
@@ -431,10 +441,35 @@ class SyncNode:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
 
+    def _queue_report(self, item: dict) -> None:
+        while len(self.state.pending_reports) >= 500:
+            self.state.pending_reports.pop(0)
+        self.state.pending_reports.append(item)
+
+    def _queue_conflict(self, path: str, local: dict, remote: dict) -> None:
+        main, other = (local, remote) if winner(local, remote) == "local" else (remote, local)
+        if not main.get("hash") or not other.get("hash"):
+            return
+        item = {
+            "type": "conflict",
+            "path": path,
+            "base_version": local.get("base_version", 0),
+            "main_node_id": main.get("updated_by_node") or "unknown",
+            "main_hash": main["hash"],
+            "other_node_id": other.get("updated_by_node") or "unknown",
+            "other_hash": other["hash"],
+        }
+        with self.state_lock:
+            if item not in self.state.pending_reports:
+                self._queue_report(item)
+                self.state.save()
+
     def _handle_incoming(self, peer: PeerConnection, path: str, remote: dict, change_id: str | None) -> None:
         with self.state_lock:
             local = self.state.get(path)
         decision = "apply" if local is None else decide(local, remote)
+        if decision in ("conflict_incoming", "conflict_local") and local is not None:
+            self._queue_conflict(path, local, remote)
         if decision == "ignore":
             if change_id:
                 peer.send(self._ack(change_id))
