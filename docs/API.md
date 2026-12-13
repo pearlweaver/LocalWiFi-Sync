@@ -525,6 +525,28 @@ Response `200`:
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
 
+## Node routes
+
+Routes that sync nodes call. They are not user routes: instead of the JWT cookie they require the shared node key in the `X-Node-Key` header, which must equal the backend's `NODE_KEY`. A missing or wrong key returns `401` (`not_authenticated`), and so does a backend with no `NODE_KEY` configured.
+
+### PUT /networks/{network_id}/nodes/{node_id}
+
+Heartbeat: registers or refreshes a sync node.
+
+Request:
+
+```json
+{ "hostname": "alice-laptop", "ip": "192.168.1.21" }
+```
+
+`ip` is optional; without it the backend uses the caller's address. Response `200`:
+
+```json
+{ "node_id": "alice-pc", "hostname": "alice-laptop", "ip": "192.168.1.21", "last_seen": "2026-12-13T10:00:00Z" }
+```
+
+`404` if the network does not exist.
+
 ## Records
 
 Form records owned by the caller. The `phone` field is encrypted at rest with Fernet and returned decrypted. A record that belongs to another user returns `404`. All routes require a valid token.

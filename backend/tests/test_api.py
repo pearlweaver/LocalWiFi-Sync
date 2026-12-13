@@ -457,6 +457,24 @@ def test_member_removal_rules_and_access(login, db):
     assert row.kind == "member_removed" and row.actor_user_id == 1 and row.subject_user_id == 2
 
 
+def test_node_heartbeat_requires_the_node_key(login, make_client):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    url = f"{A}/networks/1/nodes/alice-pc"
+    assert make_client().put(url, json={"hostname": "alice-host"}).status_code == 401
+    assert make_client().put(url, json={"hostname": "alice-host"}, headers={"X-Node-Key": "wrong"}).status_code == 401
+    ok = make_client().put(url, json={"hostname": "alice-host"}, headers={"X-Node-Key": "test-node-key"})
+    assert ok.status_code == 200
+    assert ok.json()["node_id"] == "alice-pc" and ok.json()["hostname"] == "alice-host"
+    assert ok.json()["last_seen"]
+    again = make_client().put(url, json={"hostname": "renamed-host", "ip": "192.168.1.20"},
+                              headers={"X-Node-Key": "test-node-key"})
+    assert again.json()["hostname"] == "renamed-host" and again.json()["ip"] == "192.168.1.20"
+    missing = make_client().put(f"{A}/networks/999/nodes/alice-pc", json={"hostname": "x"},
+                                headers={"X-Node-Key": "test-node-key"})
+    assert missing.status_code == 404
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")
