@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from backend.db import get_db
 from backend.deps import node_key
@@ -33,7 +34,13 @@ def heartbeat(
         db.add(row)
     else:
         row.hostname, row.ip, row.last_seen = body.hostname, ip, now
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        row = db.scalar(select(Node).where(Node.network_id == network_id, Node.node_id == node_id))
+        row.hostname, row.ip, row.last_seen = body.hostname, ip, now
+        db.commit()
     return {"node_id": row.node_id, "hostname": row.hostname, "ip": row.ip, "last_seen": iso(row.last_seen)}
 
 
@@ -74,22 +81,42 @@ def report_change(
         hash=body.hash,
     )
     db.add(change)
-    row = db.scalar(select(SyncFile).where(SyncFile.network_id == network_id, SyncFile.path == body.path))
     if body.hash == "":
-        if row is not None and row.version <= body.new_version:
-            db.delete(row)
-    elif row is None:
-        db.add(
-            SyncFile(
-                network_id=network_id,
-                path=body.path,
-                version=body.new_version,
-                hash=body.hash,
-                updated_by_node=body.node_id,
+        db.execute(
+            delete(SyncFile).where(
+                SyncFile.network_id == network_id,
+                SyncFile.path == body.path,
+                SyncFile.version <= body.new_version,
             )
         )
-    elif body.new_version >= row.version:
-        row.version, row.hash, row.updated_by_node = body.new_version, body.hash, body.node_id
+    else:
+        result = db.execute(
+            update(SyncFile)
+            .where(
+                SyncFile.network_id == network_id,
+                SyncFile.path == body.path,
+                SyncFile.version < body.new_version,
+            )
+            .values(version=body.new_version, hash=body.hash, updated_by_node=body.node_id)
+        )
+        if result.rowcount == 0:
+            exists = db.scalar(
+                select(SyncFile.id).where(SyncFile.network_id == network_id, SyncFile.path == body.path)
+            )
+            if exists is None:
+                try:
+                    with db.begin_nested():
+                        db.add(
+                            SyncFile(
+                                network_id=network_id,
+                                path=body.path,
+                                version=body.new_version,
+                                hash=body.hash,
+                                updated_by_node=body.node_id,
+                            )
+                        )
+                except IntegrityError:
+                    pass
     db.commit()
     db.refresh(change)
     return change_out(change)

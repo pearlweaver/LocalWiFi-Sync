@@ -65,6 +65,8 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
         parser.error("--folder (or SYNC_FOLDER) is required")
     if not args.secret:
         parser.error("--secret (or SYNC_SECRET) is required")
+    if args.server and not args.node_key:
+        parser.error("--node-key (or NODE_KEY) is required with --server")
 
     peers: list[tuple[str, int]] = []
     for item in args.peer:
@@ -605,7 +607,9 @@ class SyncNode:
         with self.state_lock:
             source = None
             if local is not None and local.get("hash") == change["hash"]:
-                source = safe_target(self.config.folder, path)
+                candidate = safe_target(self.config.folder, path)
+                if candidate.exists():
+                    source = candidate
             else:
                 for other, entry in self.state.files.items():
                     if not entry.get("deleted") and entry.get("hash") == change["hash"]:
@@ -614,34 +618,41 @@ class SyncNode:
                             source = candidate
                             break
         if source is None:
-            with self.state_lock:
-                known = {c["change_id"] for c in self.state.server_pending}
-                if change_id not in known:
-                    while len(self.state.server_pending) >= 200:
-                        self.state.server_pending.pop(0)
-                    self.state.server_pending.append(change)
-                    self.state.save()
+            self._queue_server_change(change)
             return False
-        with self._path_state(path):
-            target = safe_target(self.config.folder, path)
-            if source != target:
-                shutil.copy2(source, target)
-            stat = target.stat()
-            entry = {
-                "version": change["new_version"],
-                "hash": change["hash"],
-                "base_version": change["base_version"],
-                "updated_by_node": change["node_id"],
-                "deleted": False,
-                "mtime": stat.st_mtime_ns,
-                "size": stat.st_size,
-            }
-            self.state.set_entry(path, entry)
-            self.state.mark_handled(change_id)
-            self.state.server_pending = [c for c in self.state.server_pending if c["change_id"] != change_id]
-            self.state.save()
+        try:
+            with self._path_state(path):
+                target = safe_target(self.config.folder, path)
+                if source != target:
+                    shutil.copy2(source, target)
+                stat = target.stat()
+                entry = {
+                    "version": change["new_version"],
+                    "hash": change["hash"],
+                    "base_version": change["base_version"],
+                    "updated_by_node": change["node_id"],
+                    "deleted": False,
+                    "mtime": stat.st_mtime_ns,
+                    "size": stat.st_size,
+                }
+                self.state.set_entry(path, entry)
+                self.state.mark_handled(change_id)
+                self.state.server_pending = [c for c in self.state.server_pending if c["change_id"] != change_id]
+                self.state.save()
+        except OSError:
+            self._queue_server_change(change)
+            return False
         self.broadcast(self._change_msg(path, entry, change_id))
         return True
+
+    def _queue_server_change(self, change: dict) -> None:
+        with self.state_lock:
+            known = {c["change_id"] for c in self.state.server_pending}
+            if change["change_id"] not in known:
+                while len(self.state.server_pending) >= 200:
+                    self.state.server_pending.pop(0)
+                self.state.server_pending.append(change)
+                self.state.save()
 
     def on_file(self, peer: PeerConnection, msg: dict) -> None:
         receiver = self.receivers.get(peer.peer_node_id)

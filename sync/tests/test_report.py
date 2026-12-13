@@ -133,6 +133,50 @@ def test_poll_retries_a_change_whose_content_is_missing(tmp_path):
     backend.close()
 
 
+def test_the_first_poll_boundary_is_not_replayed(tmp_path):
+    backend = StubBackend()
+    node = make_node(tmp_path, backend)
+    backend.responses["/api/v1/networks/1/changes"] = [
+        {"change_id": "old", "path": "a.txt", "base_version": 0, "new_version": 1,
+         "node_id": "server", "hash": "d" * 64, "created_at": "2026-12-01T10:00:00Z"},
+    ]
+    reporter = Reporter(node)
+    assert reporter.poll() == 0
+    assert reporter.poll() == 0
+    assert not (node.config.folder / "a.txt").exists()
+    assert node.state.server_pending == []
+    backend.close()
+
+
+def test_poll_queues_when_the_main_file_is_missing(tmp_path):
+    backend = StubBackend()
+    node = make_node(tmp_path, backend)
+    chosen = hashlib.sha256(b"gone").hexdigest()
+    node.state.set_entry("notes.txt", {"version": 5, "hash": chosen, "base_version": 4,
+                                      "updated_by_node": "alice-pc", "deleted": False})
+    node.state.poll_cursor = "2026-11-01T00:00:00Z"
+    node.state.save()
+    backend.responses["/api/v1/networks/1/changes"] = [
+        {"change_id": "resolution-3", "path": "notes.txt", "base_version": 5, "new_version": 6,
+         "node_id": "server", "hash": chosen, "created_at": "2026-12-13T10:00:00Z"},
+    ]
+    reporter = Reporter(node)
+    assert reporter.poll() == 0
+    assert [c["change_id"] for c in node.state.server_pending] == ["resolution-3"]
+    backend.close()
+
+
+def test_a_permanent_report_error_does_not_block_the_queue(tmp_path):
+    backend = StubBackend()
+    backend.reject_count = 1
+    node = make_node(tmp_path, backend)
+    node.state.pending_reports = [pending_change("c1"), pending_change("c2")]
+    reporter = Reporter(node)
+    reporter.push_pending()
+    assert node.state.pending_reports == []
+    backend.close()
+
+
 def test_first_poll_starts_from_the_newest_change(tmp_path):
     backend = StubBackend()
     node = make_node(tmp_path, backend)

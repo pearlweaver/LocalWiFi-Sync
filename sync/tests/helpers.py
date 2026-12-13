@@ -8,6 +8,7 @@ class StubBackend:
         self.requests = []
         self.responses = {}
         self.fail = False
+        self.reject_count = 0
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -19,6 +20,11 @@ class StubBackend:
                 )
                 if stub.fail:
                     self.send_response(500)
+                    self.end_headers()
+                    return
+                if stub.reject_count > 0:
+                    stub.reject_count -= 1
+                    self.send_response(400)
                     self.end_headers()
                     return
                 payload = stub.responses.get(self.path.split("?")[0], [])
