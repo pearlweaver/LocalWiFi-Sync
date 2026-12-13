@@ -53,3 +53,13 @@ def test_corrupt_state_starts_fresh_and_keeps_the_old_file(tmp_path):
     st = NodeState.load("alice-pc", tmp_path)
     assert st.files == {}
     assert (tmp_path / "state.json.corrupt").exists()
+
+
+def test_pending_reports_and_cursor_round_trip(tmp_path):
+    st = NodeState.load("alice-pc", tmp_path)
+    st.pending_reports = [{"type": "change", "change_id": "c1"}]
+    st.poll_cursor = "2026-12-13T10:00:00Z"
+    st.save()
+    again = NodeState.load("alice-pc", tmp_path)
+    assert again.pending_reports == [{"type": "change", "change_id": "c1"}]
+    assert again.poll_cursor == "2026-12-13T10:00:00Z"
