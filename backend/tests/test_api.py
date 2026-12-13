@@ -457,6 +457,75 @@ def test_member_removal_rules_and_access(login, db):
     assert row.kind == "member_removed" and row.actor_user_id == 1 and row.subject_user_id == 2
 
 
+def test_node_heartbeat_requires_the_node_key(login, make_client):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    url = f"{A}/networks/1/nodes/alice-pc"
+    assert make_client().put(url, json={"hostname": "alice-host"}).status_code == 401
+    assert make_client().put(url, json={"hostname": "alice-host"}, headers={"X-Node-Key": "wrong"}).status_code == 401
+    ok = make_client().put(url, json={"hostname": "alice-host"}, headers={"X-Node-Key": "test-node-key"})
+    assert ok.status_code == 200
+    assert ok.json()["node_id"] == "alice-pc" and ok.json()["hostname"] == "alice-host"
+    assert ok.json()["last_seen"]
+    again = make_client().put(url, json={"hostname": "renamed-host", "ip": "192.168.1.20"},
+                              headers={"X-Node-Key": "test-node-key"})
+    assert again.json()["hostname"] == "renamed-host" and again.json()["ip"] == "192.168.1.20"
+    missing = make_client().put(f"{A}/networks/999/nodes/alice-pc", json={"hostname": "x"},
+                                headers={"X-Node-Key": "test-node-key"})
+    assert missing.status_code == 404
+
+
+def test_node_change_report_is_idempotent_and_feeds_files(login, make_client, db):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    node = make_client()
+    headers = {"X-Node-Key": "test-node-key"}
+    change = {"change_id": "11111111-1111-1111-1111-111111111111", "path": "notes.txt",
+              "base_version": 0, "new_version": 1, "node_id": "alice-pc", "hash": "a" * 64}
+    first = node.post(f"{A}/networks/1/changes", json=change, headers=headers)
+    assert first.status_code == 200 and first.json()["new_version"] == 1
+    assert first.json()["deleted"] is False
+    again = node.post(f"{A}/networks/1/changes", json=change, headers=headers)
+    assert again.status_code == 200 and again.json()["change_id"] == change["change_id"]
+    newer = node.post(f"{A}/networks/1/changes", headers=headers,
+                      json={**change, "change_id": "22222222-2222-2222-2222-222222222222",
+                            "base_version": 1, "new_version": 2, "hash": "b" * 64})
+    assert newer.json()["new_version"] == 2
+    stale = node.post(f"{A}/networks/1/changes", headers=headers,
+                      json={**change, "change_id": "33333333-3333-3333-3333-333333333333",
+                            "base_version": 0, "new_version": 1, "hash": "c" * 64})
+    assert stale.status_code == 200
+    listed = node.get(f"{A}/networks/1/changes", headers=headers).json()
+    assert [r["new_version"] for r in listed] == [1, 2, 1]
+    db.expire_all()
+    mirrored = db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt"))
+    assert mirrored.version == 2 and mirrored.hash == "b" * 64
+    tomb = node.post(f"{A}/networks/1/changes", headers=headers,
+                     json={**change, "change_id": "44444444-4444-4444-4444-444444444444",
+                           "base_version": 2, "new_version": 3, "hash": "", "deleted": True})
+    assert tomb.json()["deleted"] is True
+    assert db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt")) is None
+    assert node.get(f"{A}/networks/1/changes?since=2999-01-01T00:00:00Z", headers=headers).json() == []
+    assert node.post(f"{A}/networks/1/changes", json=change).status_code == 401
+
+
+def test_node_conflict_report_dedupes_while_open(login, make_client):
+    admin = login("admin@example.com")
+    admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"})
+    node = make_client()
+    headers = {"X-Node-Key": "test-node-key"}
+    body = {"path": "notes.txt", "base_version": 4, "main_node_id": "bob-laptop",
+            "main_hash": "b" * 64, "other_node_id": "alice-pc", "other_hash": "a" * 64}
+    first = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert first.status_code == 200 and first.json()["main"] == {"node_id": "bob-laptop", "hash": "b" * 64}
+    second = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert second.json()["id"] == first.json()["id"]
+    admin.post(f"{A}/networks/1/admin/conflicts/{first.json()['id']}/resolve", json={"keep": "main"})
+    third = node.post(f"{A}/networks/1/conflicts", json=body, headers=headers)
+    assert third.json()["id"] != first.json()["id"]
+    assert node.post(f"{A}/networks/1/conflicts", json=body).status_code == 401
+
+
 def test_join_request_rules_and_pending_flag(login, make_client):
     admin = login("admin@example.com")
     joiner = login("joiner@example.com")

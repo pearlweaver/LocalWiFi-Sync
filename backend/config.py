@@ -26,3 +26,4 @@ JWT_EXPIRE_MINUTES = 20
 INVITE_EXPIRE_HOURS = 24
 COOKIE_NAME = "token"
 SERVER_NODE_ID = "server"
+NODE_KEY = os.environ.get("NODE_KEY", "")

@@ -228,6 +228,63 @@ class MemberRemovedOut(BaseModel):
     removed: bool
 
 
+class NodeIn(BaseModel):
+    hostname: str = Field(max_length=255)
+    ip: Optional[str] = Field(default=None, max_length=45)
+
+    @field_validator("hostname")
+    @classmethod
+    def valid_hostname(cls, v: str) -> str:
+        return check_name(v)
+
+
+class NodeOut(BaseModel):
+    node_id: str
+    hostname: str
+    ip: str
+    last_seen: str
+
+
+class NodeChangeIn(BaseModel):
+    change_id: str = Field(min_length=1, max_length=36)
+    path: str = Field(max_length=1024)
+    base_version: int = Field(ge=0)
+    new_version: int = Field(ge=1)
+    node_id: str = Field(min_length=1, max_length=100)
+    hash: str = Field(max_length=64)
+    deleted: bool = False
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, v: str) -> str:
+        return check_folder(v)
+
+
+class NodeChangeOut(BaseModel):
+    change_id: str
+    path: str
+    base_version: int
+    new_version: int
+    node_id: str
+    hash: str
+    deleted: bool
+    created_at: str
+
+
+class NodeConflictIn(BaseModel):
+    path: str = Field(max_length=1024)
+    base_version: int = Field(ge=0)
+    main_node_id: str = Field(min_length=1, max_length=100)
+    main_hash: str = Field(min_length=1, max_length=64)
+    other_node_id: str = Field(min_length=1, max_length=100)
+    other_hash: str = Field(min_length=1, max_length=64)
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, v: str) -> str:
+        return check_folder(v)
+
+
 class ActivityOut(BaseModel):
     id: int
     kind: str
