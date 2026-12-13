@@ -12,6 +12,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 from sync import constants
+from sync.discovery import Discovery
 from sync.files import conflict_path, safe_target, scan_folder, sha256_file
 from sync.peer import FileReceiver, PeerConnection, serve_file
 from sync.reconcile import decide
@@ -28,6 +29,11 @@ class SyncConfig:
     secret: str = ""
     state_dir: Path | None = None
     scan_interval: float = constants.SCAN_INTERVAL
+    discovery_enabled: bool = True
+    discovery_port: int = constants.DISCOVERY_PORT
+    discovery_target: tuple[str, int] = ("255.255.255.255", constants.DISCOVERY_PORT)
+    discovery_interval: float = constants.DISCOVERY_INTERVAL
+    discovery_timeout: float = constants.DISCOVERY_TIMEOUT
 
 
 def parse_args(argv: list[str] | None = None) -> SyncConfig:
@@ -38,6 +44,9 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
     parser.add_argument("--folder", default=os.environ.get("SYNC_FOLDER"))
     parser.add_argument("--port", type=int, default=constants.DEFAULT_TCP_PORT)
     parser.add_argument("--peer", action="append", default=[], metavar="HOST:PORT")
+    parser.add_argument("--discovery-port", type=int, default=constants.DISCOVERY_PORT)
+    parser.add_argument("--discovery-target", default=f"255.255.255.255:{constants.DISCOVERY_PORT}", metavar="HOST:PORT")
+    parser.add_argument("--no-discovery", action="store_true")
     parser.add_argument("--secret", default=os.environ.get("SYNC_SECRET"))
     parser.add_argument("--state-dir", default=None)
     parser.add_argument("--scan-interval", type=float, default=constants.SCAN_INTERVAL)
@@ -57,6 +66,10 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
             parser.error(f"invalid --peer value: {item}")
         peers.append((host, int(port)))
 
+    target_host, _, target_port = args.discovery_target.rpartition(":")
+    if not target_host or not target_port.isdigit():
+        parser.error(f"invalid --discovery-target value: {args.discovery_target}")
+
     state_dir = Path(args.state_dir) if args.state_dir else Path.home() / ".localwifi-sync" / f"node-{args.node_id}"
     return SyncConfig(
         node_id=args.node_id,
@@ -67,6 +80,9 @@ def parse_args(argv: list[str] | None = None) -> SyncConfig:
         secret=args.secret,
         state_dir=state_dir,
         scan_interval=args.scan_interval,
+        discovery_enabled=not args.no_discovery,
+        discovery_port=args.discovery_port,
+        discovery_target=(target_host, int(target_port)),
     )
 
 
@@ -91,6 +107,19 @@ class SyncNode:
         self._pending: dict[str, dict] = {}
         self._peer_threads: list[threading.Thread] = []
         self._peer_threads_lock = threading.Lock()
+        self.discovery = (
+            Discovery(
+                node_id=config.node_id,
+                network_id=config.network_id,
+                tcp_port=config.port,
+                port=config.discovery_port,
+                target=config.discovery_target,
+                interval=config.discovery_interval,
+                timeout=config.discovery_timeout,
+            )
+            if config.discovery_enabled
+            else None
+        )
 
     # ---- lifecycle -------------------------------------------------
     @property
@@ -112,6 +141,9 @@ class SyncNode:
         self._listener.listen()
         self._listener.settimeout(0.2)
         self.port = self._listener.getsockname()[1]
+        if self.discovery is not None:
+            self.discovery.tcp_port = self.port
+            self.discovery.start()
         for target in (self._accept_loop, self._scan_loop, self._dial_loop):
             thread = threading.Thread(target=target, daemon=True)
             thread.start()
@@ -119,6 +151,8 @@ class SyncNode:
 
     def stop(self) -> None:
         self.stop_event.set()
+        if self.discovery is not None:
+            self.discovery.stop()
         if self._listener is not None:
             try:
                 self._listener.close()
@@ -166,7 +200,10 @@ class SyncNode:
         next_attempt: dict[tuple[str, int], float] = {}
         while not self.stop_event.is_set():
             now = time.monotonic()
-            for addr in list(self._desired_peers):
+            desired = list(self._desired_peers)
+            if self.discovery is not None:
+                desired += [addr for addr in self.discovery.targets() if addr not in desired]
+            for addr in desired:
                 if now < next_attempt.get(addr, 0.0):
                     continue
                 known = self.addr_nodes.get(addr)

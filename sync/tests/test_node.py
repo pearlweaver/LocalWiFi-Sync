@@ -24,18 +24,27 @@ def free_port():
     return port
 
 
-def make_config(tmp_path, node_id, port=0, secret="test-secret"):
+def free_udp_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def make_config(tmp_path, node_id, port=0, secret="test-secret", network_id=1, **extra):
     folder = tmp_path / node_id / "share"
     folder.mkdir(parents=True, exist_ok=True)
     return SyncConfig(
         node_id=node_id,
-        network_id=1,
+        network_id=network_id,
         folder=folder,
         port=port,
         peers=[],
         secret=secret,
         state_dir=tmp_path / node_id / "state",
         scan_interval=0.05,
+        **extra,
     )
 
 
@@ -171,6 +180,40 @@ def test_wrong_secret_never_moves_files(tmp_path):
         time.sleep(0.8)
         assert list(b.config.folder.iterdir()) == []
         assert list(a.config.folder.glob("*.txt")) == [a.config.folder / "notes.txt"]
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_discovery_finds_the_peer_without_manual_peers(tmp_path):
+    port_a, port_b = free_udp_port(), free_udp_port()
+    a = SyncNode(make_config(tmp_path, "alice-pc", discovery_port=port_a, discovery_target=("127.0.0.1", port_b)))
+    b = SyncNode(make_config(tmp_path, "bob-laptop", discovery_port=port_b, discovery_target=("127.0.0.1", port_a)))
+    b.start()
+    a.start()
+    try:
+        (a.config.folder / "found.txt").write_text("hello")
+        assert wait_for(lambda: (b.config.folder / "found.txt").exists())
+        a.add_peer("127.0.0.1", 1)
+        time.sleep(0.3)
+        assert ("127.0.0.1", 1) in a._desired_peers
+    finally:
+        a.stop()
+        b.stop()
+
+
+def test_discovery_ignores_other_networks(tmp_path):
+    port_a, port_b = free_udp_port(), free_udp_port()
+    a = SyncNode(make_config(tmp_path, "alice-pc", discovery_port=port_a, discovery_target=("127.0.0.1", port_b)))
+    b = SyncNode(make_config(tmp_path, "bob-laptop", network_id=2, discovery_port=port_b,
+                             discovery_target=("127.0.0.1", port_a)))
+    b.start()
+    a.start()
+    try:
+        (a.config.folder / "no.txt").write_text("x")
+        time.sleep(0.5)
+        assert a.discovery.targets() == []
+        assert list(b.peers) == [] and not (b.config.folder / "no.txt").exists()
     finally:
         a.stop()
         b.stop()
