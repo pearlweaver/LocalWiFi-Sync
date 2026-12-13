@@ -5,6 +5,7 @@ import pytest
 
 from sync.node import SyncConfig, SyncNode
 from sync.peer import FileReceiver
+from sync.tests.helpers import StubBackend
 
 
 def wait_for(predicate, timeout=10.0):
@@ -217,6 +218,20 @@ def test_discovery_ignores_other_networks(tmp_path):
     finally:
         a.stop()
         b.stop()
+
+
+def test_reporter_thread_runs_and_stops(tmp_path):
+    stub = StubBackend()
+    node = SyncNode(make_config(tmp_path, "alice-pc", server_url=stub.url, node_key="k", report_interval=0.05))
+    node.start()
+    try:
+        assert wait_for(lambda: any(r["path"].endswith("/nodes/alice-pc") for r in stub.requests))
+    finally:
+        node.stop()
+    count = len(stub.requests)
+    time.sleep(0.2)
+    assert len(stub.requests) == count
+    stub.close()
 
 
 def test_path_traversal_is_refused(tmp_path):

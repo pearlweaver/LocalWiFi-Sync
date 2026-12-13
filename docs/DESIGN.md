@@ -99,6 +99,10 @@ When a node reconnects, it sends its manifest first. Each side compares versions
 
 The node stores its handled change IDs and its manifest in a local state file, not in the shared folder, so a restart does not replay old changes.
 
+### Reporting to the backend
+
+A node started with `--server` and `--node-key` also talks to the FastAPI backend over HTTP. It registers itself in the `nodes` table, pushes its changes into `changes` (the backend keeps `files` at the highest version per path), and reports detected conflicts so admins can resolve them in the web app. It polls the backend for changes since its last cursor, so an admin resolution arrives as an ordinary edit and is merged with the same version rule. Reports are queued in the state file and retried, so a backend outage never blocks peer sync. Known limits: the node key is shared by all nodes, a resolution can only be applied by a node that has the chosen content, and a brand-new node starts its cursor at the newest backend change instead of replaying history.
+
 ## Conflict scenarios
 
 ### Two edits from the same base
