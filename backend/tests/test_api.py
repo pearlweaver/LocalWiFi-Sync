@@ -497,6 +497,9 @@ def test_node_change_report_is_idempotent_and_feeds_files(login, make_client, db
     assert stale.status_code == 200
     listed = node.get(f"{A}/networks/1/changes", headers=headers).json()
     assert [r["new_version"] for r in listed] == [1, 2, 1]
+    db.expire_all()
+    mirrored = db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt"))
+    assert mirrored.version == 2 and mirrored.hash == "b" * 64
     tomb = node.post(f"{A}/networks/1/changes", headers=headers,
                      json={**change, "change_id": "44444444-4444-4444-4444-444444444444",
                            "base_version": 2, "new_version": 3, "hash": "", "deleted": True})
