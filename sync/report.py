@@ -64,43 +64,39 @@ class Reporter:
         node = self.node
         with node.state_lock:
             cursor = node.state.poll_cursor
-        suffix = f"?since={urllib.parse.quote(cursor)}" if cursor else ""
-        changes = self._request("GET", f"/networks/{node.network_id}/changes{suffix}") or []
-        if cursor is None:
-            seen: set[str] = set()
-            newest = None
-            batch = changes
-            while batch:
-                fresh = [c for c in batch if c["change_id"] not in seen]
-                if not fresh:
-                    break
-                for change in fresh:
-                    seen.add(change["change_id"])
-                    with node.state_lock:
-                        if not node.state.has_handled(change["change_id"]):
-                            node.state.mark_handled(change["change_id"])
-                newest = fresh[-1]["created_at"]
-                if len(batch) < 500:
-                    break
-                batch = self._request(
-                    "GET", f"/networks/{node.network_id}/changes?since={urllib.parse.quote(newest)}"
-                ) or []
-            with node.state_lock:
-                if newest:
-                    node.state.poll_cursor = newest
-                node.state.save()
-            return 0
-        applied = 0
-        with node.state_lock:
+            after_id = node.state.poll_after_id
             pending = list(node.state.server_pending)
+        starting_out = cursor is None
+        applied = 0
         for change in pending:
             if node.apply_server_change(change):
                 applied += 1
-        for change in changes:
-            if node.apply_server_change(change):
-                applied += 1
+        path = f"/networks/{node.network_id}/changes"
+        while True:
+            params = {"since": cursor} if cursor is not None else {}
+            if after_id is not None:
+                params["after_id"] = after_id
+            suffix = "?" + urllib.parse.urlencode(params) if params else ""
+            changes = self._request("GET", path + suffix) or []
+            if not changes:
+                break
+            next_cursor = (changes[-1]["created_at"], changes[-1]["change_id"])
+            if next_cursor == (cursor, after_id):
+                break
+            if starting_out:
+                # Keep the initialization behavior: establish a baseline without replaying history.
+                with node.state_lock:
+                    for change in changes:
+                        node.state.mark_handled(change["change_id"])
+            else:
+                for change in changes:
+                    if node.apply_server_change(change):
+                        applied += 1
+            cursor, after_id = next_cursor
+            if len(changes) < 500:
+                break
         with node.state_lock:
-            if changes:
-                node.state.poll_cursor = changes[-1]["created_at"]
+            node.state.poll_cursor = cursor
+            node.state.poll_after_id = after_id
             node.state.save()
         return applied

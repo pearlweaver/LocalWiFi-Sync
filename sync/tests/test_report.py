@@ -191,6 +191,27 @@ def test_first_poll_starts_from_the_newest_change(tmp_path):
     backend.close()
 
 
+def test_poll_reads_every_page_and_resumes_from_the_last_id(tmp_path, monkeypatch):
+    backend = StubBackend()
+    try:
+        node = make_node(tmp_path, backend)
+        stamp = "2026-12-13T10:00:00.123456Z"
+        changes = [{"change_id": f"event-{index:04}", "created_at": stamp} for index in range(501)]
+        first_path = "/networks/1/changes"
+        second_path = f"{first_path}?since=2026-12-13T10%3A00%3A00.123456Z&after_id=event-0499"
+        last_path = f"{first_path}?since=2026-12-13T10%3A00%3A00.123456Z&after_id=event-0500"
+        reporter = Reporter(node)
+        pages = {first_path: changes[:500], second_path: changes[500:], last_path: []}
+        monkeypatch.setattr(reporter, "_request", lambda method, path: pages[path])
+        assert reporter.poll() == 0
+        assert node.state.poll_cursor == stamp
+        assert node.state.poll_after_id == "event-0500"
+        assert node.state.has_handled("event-0500")
+        assert reporter.poll() == 0
+    finally:
+        backend.close()
+
+
 def test_a_server_change_never_regresses_a_higher_local_version(tmp_path):
     backend = StubBackend()
     node = make_node(tmp_path, backend)

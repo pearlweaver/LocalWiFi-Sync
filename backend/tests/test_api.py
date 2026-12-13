@@ -505,8 +505,38 @@ def test_node_change_report_is_idempotent_and_feeds_files(login, make_client, db
                            "base_version": 2, "new_version": 3, "hash": "", "deleted": True})
     assert tomb.json()["deleted"] is True
     assert db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt")) is None
+    late = node.post(f"{A}/networks/1/changes", headers=headers,
+                     json={**change, "change_id": "late", "new_version": 2, "hash": "c" * 64})
+    assert late.status_code == 200
+    assert db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt")) is None
+    recreated = node.post(f"{A}/networks/1/changes", headers=headers,
+                          json={**change, "change_id": "recreated", "base_version": 3, "new_version": 4})
+    assert recreated.status_code == 200
+    db.expire_all()
+    assert db.scalar(select(SyncFile).where(SyncFile.path == "notes.txt")).version == 4
     assert node.get(f"{A}/networks/1/changes?since=2999-01-01T00:00:00Z", headers=headers).json() == []
     assert node.post(f"{A}/networks/1/changes", json=change).status_code == 401
+
+
+def test_node_changes_cursor_advances_past_rows_that_share_a_timestamp(login, make_client, db):
+    admin = login("admin@example.com")
+    assert admin.post(f"{A}/networks", json={"name": "Home lab", "folder": "/srv/sync"}).status_code == 201
+    stamp = datetime(2026, 12, 13, microsecond=123456, tzinfo=timezone.utc)
+    db.add_all(
+        Change(change_id=f"event-{index:04}", network_id=1, path="notes.txt",
+               base_version=0, new_version=1, node_id="alice-pc", hash="a" * 64, created_at=stamp)
+        for index in range(501)
+    )
+    db.commit()
+    node = make_client()
+    headers = {"X-Node-Key": "test-node-key"}
+    path = f"{A}/networks/1/changes"
+    first = node.get(path, headers=headers).json()
+    assert len(first) == 500 and first[-1]["created_at"].endswith(".123456Z")
+    second = node.get(path, headers=headers,
+                      params={"since": first[-1]["created_at"], "after_id": first[-1]["change_id"]})
+    assert second.status_code == 200
+    assert [entry["change_id"] for entry in second.json()] == ["event-0500"]
 
 
 def test_node_conflict_report_dedupes_while_open(login, make_client):
@@ -695,17 +725,26 @@ def test_records_crud_and_isolation(login, make_client, db):
     a = login("a@example.com")
     b = login("b@example.com")
     assert make_client().get(f"{A}/records").status_code == 401
-    r = a.post(f"{A}/records", json={"title": "Form 1", "phone": "03001234567"})
+    r = a.post(f"{A}/records", json={"title": "Form 1", "phone": "03001234567", "description": "Lab record"})
     assert r.status_code == 201 and r.json()["phone"] == "03001234567"
+    assert r.json()["description"] == "Lab record"
     row = db.scalar(select(Record))
     assert "03001234567" not in row.phone_encrypted and decrypt_text(row.phone_encrypted) == "03001234567"
-    assert a.get(f"{A}/records").json()[0]["phone"] == "03001234567"
+    assert row.description == "Lab record"
+    assert a.get(f"{A}/records").json() == [r.json()]
+    assert a.get(f"{A}/records/1").json() == r.json()
     assert b.get(f"{A}/records").json() == []
     assert b.get(f"{A}/records/1").status_code == 404
     assert b.put(f"{A}/records/1", json={"title": "x"}).status_code == 404
     assert b.delete(f"{A}/records/1").status_code == 404
-    up = a.put(f"{A}/records/1", json={"title": "Form 1b"})
+    up = a.put(f"{A}/records/1", json={"title": "Form 1b", "description": "Revised during the lab"})
     assert up.status_code == 200 and up.json()["title"] == "Form 1b" and up.json()["phone"] is None
+    assert a.get(f"{A}/records/1").json()["description"] == "Revised during the lab"
+    assert a.put(f"{A}/records/1", json={"title": "Form 1c"}).json()["description"] is None
     assert a.delete(f"{A}/records/1").status_code == 200
     assert a.get(f"{A}/records/1").status_code == 404
     assert a.post(f"{A}/records", json={"title": "t", "phone": "abc"}).status_code == 400
+    invalid = a.post(f"{A}/records", json={"title": "Form 2", "description": "x" * 1001})
+    assert invalid.status_code == 400 and "description" in invalid.json()["fields"]
+    legacy_body = a.post(f"{A}/records", json={"title": "Form without description"})
+    assert legacy_body.status_code == 201 and legacy_body.json()["description"] is None

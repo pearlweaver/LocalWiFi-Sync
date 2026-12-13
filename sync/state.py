@@ -40,6 +40,7 @@ class NodeState:
         self.handled: list[str] = []
         self.pending_reports: list[dict] = []
         self.poll_cursor: str | None = None
+        self.poll_after_id: str | None = None
         self.server_pending: list[str] = []
 
     @property
@@ -63,6 +64,7 @@ class NodeState:
         state.handled = data.get("handled", [])
         state.pending_reports = data.get("pending_reports", [])
         state.poll_cursor = data.get("poll_cursor")
+        state.poll_after_id = data.get("poll_after_id")
         state.server_pending = data.get("server_pending", [])
         return state
 
@@ -77,6 +79,7 @@ class NodeState:
                     "handled": self.handled,
                     "pending_reports": self.pending_reports,
                     "poll_cursor": self.poll_cursor,
+                    "poll_after_id": self.poll_after_id,
                     "server_pending": self.server_pending,
                 }
             )

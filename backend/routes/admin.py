@@ -9,7 +9,7 @@ from backend.config import INVITE_EXPIRE_HOURS, SERVER_NODE_ID
 from backend.db import get_db
 from backend.deps import admin_of
 from backend.errors import ApiError
-from backend.models import Change, Conflict, Invite, JoinRequest, Membership, SyncFile, User
+from backend.models import Change, Conflict, Invite, JoinRequest, Membership, Network, SyncFile, User
 from backend.schemas import (
     AdminRequestOut,
     ConflictOut,
@@ -20,7 +20,7 @@ from backend.schemas import (
     ResolveOut,
 )
 from backend.security import hash_token, new_invite_token
-from backend.utils import iso
+from backend.utils import iso, latest_deletion_key
 
 router = APIRouter(prefix="/networks/{network_id}/admin", tags=["admin"])
 
@@ -134,6 +134,8 @@ def resolve_conflict(
 ) -> dict:
     if body.keep not in ("main", "other"):
         raise ApiError(400, "invalid_choice", "keep must be 'main' or 'other'")
+    if db.get(Network, network_id, with_for_update=True) is None:
+        raise ApiError(404, "not_found", "network not found")
     conflict = db.scalar(select(Conflict).where(Conflict.id == conflict_id, Conflict.network_id == network_id))
     if conflict is None:
         raise ApiError(404, "not_found", "conflict not found")
@@ -141,14 +143,14 @@ def resolve_conflict(
         raise ApiError(400, "already_resolved", "conflict is already resolved")
     chosen = conflict.main_hash if body.keep == "main" else conflict.other_hash
     current = db.scalar(select(SyncFile).where(SyncFile.network_id == network_id, SyncFile.path == conflict.path))
+    deletion_version, _ = latest_deletion_key(db, network_id, conflict.path)
+    old_version = max(conflict.base_version, current.version if current else 0, deletion_version)
     if current is None:
         current = SyncFile(
-            network_id=network_id, path=conflict.path, version=conflict.base_version + 1, hash=chosen, updated_by_node=SERVER_NODE_ID
+            network_id=network_id, path=conflict.path, version=old_version + 1, hash=chosen, updated_by_node=SERVER_NODE_ID
         )
         db.add(current)
-        old_version = conflict.base_version
     else:
-        old_version = current.version
         current.version = old_version + 1
         current.hash = chosen
         current.updated_by_node = SERVER_NODE_ID
