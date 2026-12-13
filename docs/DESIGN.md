@@ -29,6 +29,8 @@ A node announces itself with a UDP broadcast to 255.255.255.255 on the discovery
 
 A node that receives a HELLO for a network it belongs to opens a TCP connection to the sender's address on `tcp_port`. It ignores HELLO messages for other networks and its own HELLO. Peers that do not send HELLO for 15 seconds are dropped from the dial list. The HELLO is not authenticated: the network id is not a secret, and the shared-secret handshake still gates every connection before any file moves. Manually configured peers are never dropped.
 
+Each HELLO is also sent to the loopback broadcast `127.255.255.255` on the same port: a LAN broadcast is not looped back to the sending host, so without it two nodes on one machine could never find each other.
+
 ### Peer handshake
 
 After the TCP connection opens, each side sends a HELLO-ACK that confirms the protocol version, network ID, and a fresh nonce. Each side then proves it belongs to the network by returning an HMAC of the peer's nonce, the network ID, and its own node id, keyed with the network's shared secret (`SYNC_SECRET`). A bad proof or a network mismatch closes the connection. Only after that do both sides exchange manifests.
