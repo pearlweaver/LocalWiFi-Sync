@@ -547,6 +547,49 @@ Request:
 
 `404` if the network does not exist.
 
+### POST /networks/{network_id}/changes
+
+Reports one sync change. Idempotent by `change_id`.
+
+Request:
+
+```json
+{
+  "change_id": "5f0c2d1e-8a3b-4e7f-9c21-0d6b7a2f9e10",
+  "path": "notes.txt",
+  "base_version": 4,
+  "new_version": 5,
+  "node_id": "alice-pc",
+  "hash": "9f86d081...",
+  "deleted": false
+}
+```
+
+Response `200`:
+
+```json
+{
+  "change_id": "5f0c2d1e-8a3b-4e7f-9c21-0d6b7a2f9e10",
+  "path": "notes.txt",
+  "base_version": 4,
+  "new_version": 5,
+  "node_id": "alice-pc",
+  "hash": "9f86d081...",
+  "deleted": false,
+  "created_at": "2026-12-13T10:00:00Z"
+}
+```
+
+Rules: repeating a `change_id` returns the stored row and changes nothing. The backend keeps `files` at the highest version per path. A tombstone (`hash: ""`, `deleted: true`) removes the `files` row when its version is not older. `404` for an unknown network, `400` (`change_in_other_network`) if the id already belongs to another network.
+
+### GET /networks/{network_id}/changes
+
+Lists changes for a node to apply, oldest first (max 500).
+
+Query: `since` (optional ISO timestamp) returns changes with `created_at >= since`.
+
+Each row has the same shape as the `POST` response, so `deleted` is always present. A node sends the `created_at` of the last row it saw and dedupes by `change_id`.
+
 ## Records
 
 Form records owned by the caller. The `phone` field is encrypted at rest with Fernet and returned decrypted. A record that belongs to another user returns `404`. All routes require a valid token.

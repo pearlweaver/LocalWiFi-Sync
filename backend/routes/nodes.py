@@ -1,12 +1,13 @@
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, Request
+from typing import Optional
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from backend.db import get_db
 from backend.deps import node_key
 from backend.errors import ApiError
-from backend.models import Network, Node
-from backend.schemas import NodeIn, NodeOut
+from backend.models import Change, Network, Node, SyncFile
+from backend.schemas import NodeChangeIn, NodeChangeOut, NodeIn, NodeOut
 from backend.utils import iso
 
 router = APIRouter(prefix="/networks/{network_id}", tags=["nodes"])
@@ -33,3 +34,77 @@ def heartbeat(
         row.hostname, row.ip, row.last_seen = body.hostname, ip, now
     db.commit()
     return {"node_id": row.node_id, "hostname": row.hostname, "ip": row.ip, "last_seen": iso(row.last_seen)}
+
+
+def change_out(c: Change) -> dict:
+    return {
+        "change_id": c.change_id,
+        "path": c.path,
+        "base_version": c.base_version,
+        "new_version": c.new_version,
+        "node_id": c.node_id,
+        "hash": c.hash,
+        "deleted": c.hash == "",
+        "created_at": iso(c.created_at),
+    }
+
+
+@router.post("/changes", response_model=NodeChangeOut)
+def report_change(
+    network_id: int,
+    body: NodeChangeIn,
+    _: None = Depends(node_key),
+    db: Session = Depends(get_db),
+) -> dict:
+    if db.get(Network, network_id) is None:
+        raise ApiError(404, "not_found", "network not found")
+    existing = db.get(Change, body.change_id)
+    if existing is not None:
+        if existing.network_id != network_id:
+            raise ApiError(400, "change_in_other_network", "change belongs to another network")
+        return change_out(existing)
+    change = Change(
+        change_id=body.change_id,
+        network_id=network_id,
+        path=body.path,
+        base_version=body.base_version,
+        new_version=body.new_version,
+        node_id=body.node_id,
+        hash=body.hash,
+    )
+    db.add(change)
+    row = db.scalar(select(SyncFile).where(SyncFile.network_id == network_id, SyncFile.path == body.path))
+    if body.hash == "":
+        if row is not None and row.version <= body.new_version:
+            db.delete(row)
+    elif row is None:
+        db.add(
+            SyncFile(
+                network_id=network_id,
+                path=body.path,
+                version=body.new_version,
+                hash=body.hash,
+                updated_by_node=body.node_id,
+            )
+        )
+    elif body.new_version >= row.version:
+        row.version, row.hash, row.updated_by_node = body.new_version, body.hash, body.node_id
+    db.commit()
+    db.refresh(change)
+    return change_out(change)
+
+
+@router.get("/changes", response_model=list[NodeChangeOut])
+def list_changes(
+    network_id: int,
+    since: Optional[datetime] = Query(default=None),
+    _: None = Depends(node_key),
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    if db.get(Network, network_id) is None:
+        raise ApiError(404, "not_found", "network not found")
+    query = select(Change).where(Change.network_id == network_id)
+    if since is not None:
+        query = query.where(Change.created_at >= since)
+    rows = db.scalars(query.order_by(Change.created_at, Change.change_id).limit(500)).all()
+    return [change_out(c) for c in rows]
