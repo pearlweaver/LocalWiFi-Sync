@@ -12,9 +12,9 @@ Nodes exchange messages over TCP on port 9000. Each message is a 4-byte big-endi
 
 Maximum message size is 16 MB for control messages. File content is sent in chunks of at most 1 MB, each in its own FILE message.
 
-### Discovery (proposed)
+### Discovery
 
-A node announces itself with a UDP broadcast to 255.255.255.255 on a fixed discovery port, proposed as 9001. The discovery port is one constant in the config module. Announcements repeat every 5 seconds.
+A node announces itself with a UDP broadcast to 255.255.255.255 on the discovery port (9001). Announcements repeat every 5 seconds. The target is configurable (`--discovery-target`), so tests and subnets that do not pass broadcasts can use a unicast address instead.
 
 ```json
 {
@@ -27,7 +27,7 @@ A node announces itself with a UDP broadcast to 255.255.255.255 on a fixed disco
 }
 ```
 
-A node that receives a HELLO for a network it belongs to opens a TCP connection to the sender's address on `tcp_port`. It ignores HELLO messages for other networks. Peers that do not send HELLO for 15 seconds are marked offline.
+A node that receives a HELLO for a network it belongs to opens a TCP connection to the sender's address on `tcp_port`. It ignores HELLO messages for other networks and its own HELLO. Peers that do not send HELLO for 15 seconds are dropped from the dial list. The HELLO is not authenticated: the network id is not a secret, and the shared-secret handshake still gates every connection before any file moves. Manually configured peers are never dropped.
 
 ### Peer handshake
 
