@@ -42,14 +42,17 @@ flowchart LR
 
 ```bash
 python -m sync.node --folder /home/you/SyncShare --network-id 1 --port 9000 \
-    --peer 192.168.1.21:9000 --secret "$SYNC_SECRET"
+    --secret "$SYNC_SECRET"
 ```
 
 `--node-id` defaults to the hostname, `--secret` to `SYNC_SECRET`, and
 `--state-dir` to `~/.localwifi-sync/node-<node-id>`. Every node of one network
-must use the same secret, network id, and folder name. UDP discovery is not
-built yet, so peers are listed with `--peer` (repeatable); the node retries
-each peer every few seconds.
+must use the same secret, network id, and folder name. Nodes find each other
+automatically: each broadcasts a `HELLO` on UDP port 9001 every 5 seconds and
+dials the nodes that answer for the same network. `--peer HOST:PORT` still adds
+a manual peer (repeatable) for networks where broadcast does not reach, and
+`--discovery-target HOST:PORT` changes where `HELLO`s are sent.
+`--no-discovery` turns the automatic search off.
 
 ## Conflict handling
 
