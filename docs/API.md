@@ -644,4 +644,4 @@ These rules decide which screen the client shows.
 
 ## Not in this contract
 
-The following are not yet defined and should be added here before anyone builds them: the node-to-backend authentication header (`NODE_KEY`), member removal, the file listing for the web app, and the sync log.
+The following are not yet defined and should be added here before anyone builds them: the file listing for the web app and the sync log.

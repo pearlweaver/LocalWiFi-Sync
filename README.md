@@ -55,6 +55,12 @@ a manual peer (repeatable) for networks where broadcast does not reach,
 sending addresses, and `--no-discovery` turns the automatic search off. Each
 node on one machine needs a distinct `--node-id` (the default is the hostname).
 
+To connect a node to the backend, add `--server http://<backend>:8000` and
+`--node-key <NODE_KEY>` (or set `SYNC_SERVER_URL` and `NODE_KEY` in `.env`).
+The node then registers itself, reports its changes and conflicts, and applies
+admin conflict resolutions from the web app. Without `--server` it syncs
+peer-to-peer only.
+
 ## Conflict handling
 
 Each file record stores a version number, its hash, and the base version the edit started from. A conflict happens when an incoming edit's base version does not match the local version, which means two people edited the same version at the same time.

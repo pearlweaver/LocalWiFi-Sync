@@ -6,46 +6,7 @@ from pathlib import Path
 
 from sync.node import SyncConfig, SyncNode
 from sync.report import Reporter
-
-
-class StubBackend:
-    def __init__(self):
-        self.requests = []
-        self.responses = {}
-        self.fail = False
-        stub = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def _handle(self):
-                length = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(length) or b"null") if length else None
-                stub.requests.append(
-                    {"method": self.command, "path": self.path, "headers": dict(self.headers), "body": body}
-                )
-                if stub.fail:
-                    self.send_response(500)
-                    self.end_headers()
-                    return
-                payload = stub.responses.get(self.path.split("?")[0], [])
-                data = json.dumps(payload).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-
-            do_GET = do_POST = do_PUT = _handle
-
-            def log_message(self, *args):
-                pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self):
-        self.server.shutdown()
-        self.server.server_close()
+from sync.tests.helpers import StubBackend
 
 
 def make_node(tmp_path, backend, node_id="alice-pc"):
@@ -78,6 +39,17 @@ def pending_change(change_id="c1"):
         "hash": "a" * 64,
         "deleted": False,
     }
+
+
+def test_scan_queues_a_lowercase_change_report(tmp_path):
+    backend = StubBackend()
+    node = make_node(tmp_path, backend)
+    (node.config.folder / "a.txt").write_text("x")
+    node.scan_once()
+    assert node.state.pending_reports[0]["type"] == "change"
+    Reporter(node).push_pending()
+    assert any(r["path"] == "/api/v1/networks/1/changes" for r in backend.requests)
+    backend.close()
 
 
 def test_pending_change_is_pushed_and_cleared(tmp_path):

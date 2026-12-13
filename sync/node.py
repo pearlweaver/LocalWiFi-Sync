@@ -16,6 +16,7 @@ from sync.discovery import Discovery
 from sync.files import conflict_path, safe_target, scan_folder, sha256_file
 from sync.peer import FileReceiver, PeerConnection, serve_file
 from sync.reconcile import decide, winner
+from sync.report import Reporter
 from sync.state import NodeState, bump_entry, recreate_entry
 
 
@@ -157,6 +158,10 @@ class SyncNode:
             thread = threading.Thread(target=target, daemon=True)
             thread.start()
             self._threads.append(thread)
+        if self.config.server_url:
+            thread = threading.Thread(target=self._report_loop, daemon=True)
+            thread.start()
+            self._threads.append(thread)
 
     def stop(self) -> None:
         self.stop_event.set()
@@ -244,6 +249,17 @@ class SyncNode:
             except OSError:
                 pass
             self.stop_event.wait(self.config.scan_interval)
+
+    def _report_loop(self) -> None:
+        reporter = Reporter(self)
+        while not self.stop_event.is_set():
+            try:
+                reporter.heartbeat()
+                reporter.push_pending()
+                reporter.poll()
+            except Exception:  # noqa: BLE001 - reporting must never stop sync
+                pass
+            self.stop_event.wait(self.config.report_interval)
 
     # ---- peer registry ---------------------------------------------
     def on_peer_ready(self, peer: PeerConnection) -> bool:
@@ -377,7 +393,7 @@ class SyncNode:
         with self.state_lock:
             for change in changes:
                 self.state.mark_handled(change["change_id"])
-                self._queue_report({"type": "change", **change})
+                self._queue_report({"type": "change", **{k: v for k, v in change.items() if k != "type"}})
             self.state.save()
         for change in changes:
             self._sent_changes[change["change_id"]] = {"path": change["path"]}
