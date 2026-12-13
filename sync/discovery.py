@@ -118,11 +118,16 @@ class Discovery:
         payload = json.dumps(
             hello_message(self.node_id, self.network_id, self.tcp_port, socket.gethostname())
         ).encode("utf-8")
+        destinations = [self.target]
+        loopback = ("127.255.255.255", self.port)
+        if loopback not in destinations:
+            destinations.append(loopback)
         while not self.stop_event.is_set():
-            try:
-                self._sock.sendto(payload, self.target)
-            except OSError:
-                pass
+            for destination in destinations:
+                try:
+                    self._sock.sendto(payload, destination)
+                except OSError:
+                    pass
             self.stop_event.wait(self.interval)
 
     def _listen_loop(self) -> None:

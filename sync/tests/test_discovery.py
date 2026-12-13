@@ -74,3 +74,21 @@ def test_discovery_finds_the_other_node():
     finally:
         a.stop()
         b.stop()
+
+
+def test_discovery_finds_a_node_on_the_same_machine():
+    # A LAN broadcast is not looped back to the sending host, so same-machine
+    # nodes only meet through the loopback broadcast 127.255.255.255.
+    port = free_udp_port()
+    a = Discovery(node_id="alice-pc", network_id=1, tcp_port=9100, port=port,
+                  target=("255.255.255.255", port), interval=0.05, timeout=5.0)
+    b = Discovery(node_id="bob-laptop", network_id=1, tcp_port=9101, port=port,
+                  target=("255.255.255.255", port), interval=0.05, timeout=5.0)
+    a.start()
+    b.start()
+    try:
+        assert wait_for(lambda: ("127.0.0.1", 9101) in a.targets())
+        assert wait_for(lambda: ("127.0.0.1", 9100) in b.targets())
+    finally:
+        a.stop()
+        b.stop()
