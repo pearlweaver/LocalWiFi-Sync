@@ -245,6 +245,32 @@ class NodeOut(BaseModel):
     last_seen: str
 
 
+class NodeChangeIn(BaseModel):
+    change_id: str = Field(min_length=1, max_length=36)
+    path: str = Field(max_length=1024)
+    base_version: int = Field(ge=0)
+    new_version: int = Field(ge=1)
+    node_id: str = Field(min_length=1, max_length=100)
+    hash: str = Field(max_length=64)
+    deleted: bool = False
+
+    @field_validator("path")
+    @classmethod
+    def valid_path(cls, v: str) -> str:
+        return check_folder(v)
+
+
+class NodeChangeOut(BaseModel):
+    change_id: str
+    path: str
+    base_version: int
+    new_version: int
+    node_id: str
+    hash: str
+    deleted: bool
+    created_at: str
+
+
 class ActivityOut(BaseModel):
     id: int
     kind: str
