@@ -5,7 +5,7 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 ## Status
 
 - Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, an activity log, records, `/whoami`, and the health endpoint work; live database link checks are pending
-- Sync nodes (discovery, manifests, transfer): in progress
+- Sync nodes (discovery, manifests, transfer): the peer-to-peer engine works on one LAN - UDP discovery, authenticated connections, manifest exchange, verified transfers, tombstones, and conflict copies; backend reporting and the web conflict flow remain
 - Web frontend (Vue 3): Home, Register, Login, Account, Networks, Network detail (editable details, members, activity log, join requests, and conflicts), Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission
 - HTTPS and containerized deployment: planned
 
@@ -50,9 +50,10 @@ python -m sync.node --folder /home/you/SyncShare --network-id 1 --port 9000 \
 must use the same secret, network id, and folder name. Nodes find each other
 automatically: each broadcasts a `HELLO` on UDP port 9001 every 5 seconds and
 dials the nodes that answer for the same network. `--peer HOST:PORT` still adds
-a manual peer (repeatable) for networks where broadcast does not reach, and
-`--discovery-target HOST:PORT` changes where `HELLO`s are sent.
-`--no-discovery` turns the automatic search off.
+a manual peer (repeatable) for networks where broadcast does not reach,
+`--discovery-port` and `--discovery-target HOST:PORT` change the listening and
+sending addresses, and `--no-discovery` turns the automatic search off. Each
+node on one machine needs a distinct `--node-id` (the default is the hostname).
 
 ## Conflict handling
 
