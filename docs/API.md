@@ -580,15 +580,15 @@ Response `200`:
 }
 ```
 
-Rules: repeating a `change_id` returns the stored row and changes nothing. The backend keeps `files` at the highest version per path. A tombstone (`hash: ""`, `deleted: true`) removes the `files` row when its version is not older. `404` for an unknown network, `400` (`change_in_other_network`) if the id already belongs to another network.
+Rules: repeating a `change_id` returns the stored row and changes nothing. The backend orders changes per path by version, then node ID. A winning tombstone (`hash: ""`, `deleted: true`) removes the `files` row. Its history remains available to prevent older reports from restoring the row. `404` for an unknown network, `400` (`change_in_other_network`) if the id already belongs to another network.
 
 ### GET /networks/{network_id}/changes
 
 Lists changes for a node to apply, oldest first (max 500).
 
-Query: `since` (optional ISO timestamp) returns changes with `created_at >= since`.
+Query: `since` (optional ISO timestamp) returns changes with `created_at >= since`. To continue after a row, send both its exact `created_at` as `since` and its `change_id` as `after_id`. The server then returns rows strictly after that pair, ordered by timestamp and ID. An `after_id` without `since` returns `400`.
 
-Each row has the same shape as the `POST` response, so `deleted` is always present. A node sends the `created_at` of the last row it saw and dedupes by `change_id`.
+Each row has the same shape as the `POST` response, so `deleted` is always present. Preserve any fractional seconds in `created_at` when using it as a cursor.
 
 ### POST /networks/{network_id}/conflicts
 
@@ -620,17 +620,20 @@ Record object:
   "id": 1,
   "title": "Form 1",
   "phone": "03001234567",
+  "description": "Notes from the lab",
   "created_at": "2026-11-29T10:00:00Z"
 }
 ```
 
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/records` | `title` (1 to 200 chars), `phone` (optional, 7 to 15 digits, optional leading `+`) | `201` record |
+| POST | `/records` | `title` (1 to 200 chars), `phone` (optional, 7 to 15 digits, optional leading `+`), `description` (optional, up to 1,000 chars) | `201` record |
 | GET | `/records` | none | `200` list of the caller's records |
 | GET | `/records/{id}` | none | `200` record, or `404` |
 | PUT | `/records/{id}` | same as POST, replaces the record | `200` record, or `404` |
 | DELETE | `/records/{id}` | none | `200` `{"message": "record deleted"}`, or `404` |
+
+Omitting `description` or sending `null` stores no description. On a PUT, this clears any previous description.
 
 ## Empty and error responses
 

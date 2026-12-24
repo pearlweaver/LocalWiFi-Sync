@@ -8,3 +8,5 @@ cryptography
 python-dotenv
 pydantic
 email-validator
+gunicorn; sys_platform == "linux"
+uvicorn-worker; sys_platform == "linux"

@@ -4,6 +4,8 @@ A mesh of computers on one local Wi-Fi or hotspot network that syncs a shared fo
 
 ## Status
 
+- Phase 2 backend supports `title`, `phone`, and `description` for records. See the [laptop integration and VM2 setup guide](docs/VM2.md).
+
 - Backend (FastAPI, PostgreSQL): accounts, networks with discovery and join requests, invites, admin conflict routes, member removal, an activity log, node reporting routes (`X-Node-Key`), records, `/whoami`, and the health endpoint work; node reporting has been exercised against live PostgreSQL
 - Sync nodes: the peer-to-peer engine works on one LAN - UDP discovery (including same-machine testing), authenticated connections, manifest exchange, SHA-256 verified transfers, tombstones, deterministic conflict copies, and optional reporting to the backend with admin resolution delivery
 - Web frontend (Vue 3): Home, Register, Login, Account, Networks, Network detail (editable details, members, activity log, join requests, and conflicts), Forbidden, and NotFound are built and wired to the backend; the Records page stays until the Phase 2 submission

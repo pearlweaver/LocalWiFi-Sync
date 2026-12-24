@@ -22,7 +22,7 @@ def own_record(db: Session, user: User, rec_id: int) -> Record:
 @router.post("", status_code=201, response_model=RecordOut)
 def create_record(body: RecordIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     phone = encrypt_text(body.phone) if body.phone else None
-    rec = Record(user_id=user.id, title=body.title, phone_encrypted=phone)
+    rec = Record(user_id=user.id, title=body.title, phone_encrypted=phone, description=body.description)
     db.add(rec)
     db.commit()
     db.refresh(rec)
@@ -45,6 +45,7 @@ def update_record(rec_id: int, body: RecordIn, user: User = Depends(current_user
     rec = own_record(db, user, rec_id)
     rec.title = body.title
     rec.phone_encrypted = encrypt_text(body.phone) if body.phone else None
+    rec.description = body.description
     db.commit()
     return record_out(rec)
 

@@ -134,7 +134,8 @@ class Discovery:
         while not self.stop_event.is_set():
             try:
                 data, sender = self._sock.recvfrom(4096)
-            except socket.timeout:
+            except (socket.timeout, ConnectionResetError):
+                # Windows can report an earlier UDP send to an unopened port here.
                 continue
             except OSError:
                 break
