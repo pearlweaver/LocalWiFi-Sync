@@ -12,9 +12,9 @@ Nodes exchange messages over TCP on port 9000. Each message is a 4-byte big-endi
 
 Maximum message size is 16 MB for control messages. File content is sent in chunks of at most 1 MB, each in its own FILE message.
 
-### Discovery (proposed)
+### Discovery
 
-A node announces itself with a UDP broadcast to 255.255.255.255 on a fixed discovery port, proposed as 9001. The discovery port is one constant in the config module. Announcements repeat every 5 seconds.
+A node announces itself with a UDP broadcast to 255.255.255.255 on the discovery port (9001). Announcements repeat every 5 seconds. The target is configurable (`--discovery-target`), so tests and subnets that do not pass broadcasts can use a unicast address instead.
 
 ```json
 {
@@ -27,19 +27,22 @@ A node announces itself with a UDP broadcast to 255.255.255.255 on a fixed disco
 }
 ```
 
-A node that receives a HELLO for a network it belongs to opens a TCP connection to the sender's address on `tcp_port`. It ignores HELLO messages for other networks. Peers that do not send HELLO for 15 seconds are marked offline.
+A node that receives a HELLO for a network it belongs to opens a TCP connection to the sender's address on `tcp_port`. It ignores HELLO messages for other networks and its own HELLO. Peers that do not send HELLO for 15 seconds are dropped from the dial list. The HELLO is not authenticated: the network id is not a secret, and the shared-secret handshake still gates every connection before any file moves. Manually configured peers are never dropped.
+
+Each HELLO is also sent to the loopback broadcast `127.255.255.255` on the same port: a LAN broadcast is not looped back to the sending host, so without it two nodes on one machine could never find each other.
 
 ### Peer handshake
 
-After the TCP connection opens, each side sends its manifest. Before exchanging manifests, both sides send a HELLO-ACK that confirms the protocol version and network ID. A mismatch closes the connection.
+After the TCP connection opens, each side sends a HELLO-ACK that confirms the protocol version, network ID, and a fresh nonce. Each side then proves it belongs to the network by returning an HMAC of the peer's nonce, the network ID, and its own node id, keyed with the network's shared secret (`SYNC_SECRET`). A bad proof or a network mismatch closes the connection. Only after that do both sides exchange manifests.
 
 ### Message types
 
 | Type | Direction | Purpose |
 |---|---|---|
 | HELLO | Broadcast | Announce presence on the network |
-| HELLO_ACK | Both | Confirm protocol version and network ID |
-| MANIFEST | Both | List files with path, version, hash, and size |
+| HELLO_ACK | Both | Confirm protocol version, network id, node id, and nonce |
+| AUTH | Both | HMAC proof of the shared network secret |
+| MANIFEST | Both | List files with path, version, hash, size, base version, and owning node |
 | REQUEST | Receiver to sender | Ask for one file by path and version |
 | FILE | Sender to receiver | Send one chunk of a file |
 | CHANGE | Any to any | Announce one edit with its base version and new version |
@@ -55,6 +58,8 @@ After the TCP connection opens, each side sends its manifest. Before exchanging 
     {
       "path": "notes.txt",
       "version": 4,
+      "base_version": 3,
+      "updated_by_node": "bob-laptop",
       "hash": "3a7bd3e2...",
       "size": 1820,
       "modified": "2026-11-29T10:00:00Z"
@@ -64,6 +69,8 @@ After the TCP connection opens, each side sends its manifest. Before exchanging 
 ```
 
 `modified` is informational. It is never used to decide which version wins.
+`base_version` and `updated_by_node` let a peer tell a clean successor from a
+diverged copy without a change history.
 
 ### Change message
 
@@ -91,6 +98,10 @@ When a node goes offline, its peers mark it as offline after 15 seconds without 
 When a node reconnects, it sends its manifest first. Each side compares versions. For a file where the peer has a higher version and the local node's version matches the peer's base version, the local node requests the file and applies it. For a file where both sides have changed from the same base, the conflict rule in the next section applies.
 
 The node stores its handled change IDs and its manifest in a local state file, not in the shared folder, so a restart does not replay old changes.
+
+### Reporting to the backend
+
+A node started with `--server` and `--node-key` also talks to the FastAPI backend over HTTP. It registers itself in the `nodes` table, pushes its changes into `changes` (the backend keeps `files` at the highest version per path), and reports detected conflicts so admins can resolve them in the web app. It polls the backend for changes since its last cursor, so an admin resolution arrives as an ordinary edit and is merged with the same version rule. Reports are queued in the state file and retried, so a backend outage never blocks peer sync. Known limits: the node key is shared by all nodes, a resolution can only be applied by a node that has the chosen content, and a brand-new node starts its cursor at the newest backend change instead of replaying history.
 
 ## Conflict scenarios
 
@@ -145,12 +156,12 @@ Using Bluetooth as the transport was rejected because the socket tests, the LOCA
 
 ### Multiple networks on one Wi-Fi
 
-- The network ID is not a secret. Any device on the Wi-Fi can read it from a HELLO broadcast. The handshake must prove membership, through a shared network secret or a per-node key, before any file moves. This must be decided before the sync engine is built.
+- The network ID is not a secret. Any device on the Wi-Fi can read it from a HELLO broadcast. Decided: the handshake proves membership with a shared network secret (`SYNC_SECRET`) before any file moves. A per-node key issued by the backend remains a possible upgrade.
 - Ports are per machine, not per network. Only one process on a laptop can bind port 9000. A laptop in two networks needs a second sync process with a different port and a separate sync folder. All nodes in one network must agree on the port.
 - One backend serves every network. The `networks` and `memberships` tables hold any number of networks.
 - Whether one user may belong to several networks. The membership table already allows it, but the join flow and UI are not designed for it yet.
-- Who may remove a member: only admins, or also a member who leaves on their own.
-- How nodes prove they belong to a network. Options are a shared network secret from `.env` or a per-node key issued by the backend. The README currently lists a single `NODE_KEY`.
-- Whether deletions are tracked as tombstones in the `files` table so a deleted file is not restored by a peer that still has it.
-- The exact discovery port (proposed 9001) and whether discovery broadcasts should be limited to one subnet.
+- Who may remove a member: only admins, or also a member who leaves on their own. The API currently supports admin removal only.
+- How nodes prove they belong to a network. Decided for the first sync slice: a shared network secret from `.env`. A per-node key issued by the backend is the stronger follow-up.
+- Whether deletions are tracked as tombstones in the `files` table so a deleted file is not restored by a peer that still has it. Decided: the sync node keeps tombstones in its state file and manifest.
+- The exact discovery port (proposed 9001) and whether discovery broadcasts should be limited to one subnet. Discovery is not built yet; the first sync slice uses configured peers.
 

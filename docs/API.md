@@ -525,6 +525,90 @@ Response `200`:
 
 Errors: `400` with `error: "invalid_choice"` if `keep` is not `main` or `other`. `404` if the conflict does not exist in this network. `400` with `error: "already_resolved"` if the conflict is closed.
 
+## Node routes
+
+Routes that sync nodes call. They are not user routes: instead of the JWT cookie they require the shared node key in the `X-Node-Key` header, which must equal the backend's `NODE_KEY`. A missing or wrong key returns `401` (`not_authenticated`), and so does a backend with no `NODE_KEY` configured.
+
+### PUT /networks/{network_id}/nodes/{node_id}
+
+Heartbeat: registers or refreshes a sync node.
+
+Request:
+
+```json
+{ "hostname": "alice-laptop", "ip": "192.168.1.21" }
+```
+
+`ip` is optional; without it the backend uses the caller's address. Response `200`:
+
+```json
+{ "node_id": "alice-pc", "hostname": "alice-laptop", "ip": "192.168.1.21", "last_seen": "2026-12-13T10:00:00Z" }
+```
+
+`404` if the network does not exist.
+
+### POST /networks/{network_id}/changes
+
+Reports one sync change. Idempotent by `change_id`.
+
+Request:
+
+```json
+{
+  "change_id": "5f0c2d1e-8a3b-4e7f-9c21-0d6b7a2f9e10",
+  "path": "notes.txt",
+  "base_version": 4,
+  "new_version": 5,
+  "node_id": "alice-pc",
+  "hash": "9f86d081...",
+  "deleted": false
+}
+```
+
+Response `200`:
+
+```json
+{
+  "change_id": "5f0c2d1e-8a3b-4e7f-9c21-0d6b7a2f9e10",
+  "path": "notes.txt",
+  "base_version": 4,
+  "new_version": 5,
+  "node_id": "alice-pc",
+  "hash": "9f86d081...",
+  "deleted": false,
+  "created_at": "2026-12-13T10:00:00Z"
+}
+```
+
+Rules: repeating a `change_id` returns the stored row and changes nothing. The backend keeps `files` at the highest version per path. A tombstone (`hash: ""`, `deleted: true`) removes the `files` row when its version is not older. `404` for an unknown network, `400` (`change_in_other_network`) if the id already belongs to another network.
+
+### GET /networks/{network_id}/changes
+
+Lists changes for a node to apply, oldest first (max 500).
+
+Query: `since` (optional ISO timestamp) returns changes with `created_at >= since`.
+
+Each row has the same shape as the `POST` response, so `deleted` is always present. A node sends the `created_at` of the last row it saw and dedupes by `change_id`.
+
+### POST /networks/{network_id}/conflicts
+
+Reports a conflict a node detected, so an admin can resolve it in the web app.
+
+Request:
+
+```json
+{
+  "path": "notes.txt",
+  "base_version": 4,
+  "main_node_id": "bob-laptop",
+  "main_hash": "3a7bd3e2...",
+  "other_node_id": "alice-pc",
+  "other_hash": "9f86d081..."
+}
+```
+
+`main` is the winning side (higher version, then node id) and `other` the losing side, so every node reports the same labels. Response `200` is the conflict object from `GET /networks/{network_id}/admin/conflicts`. While a conflict with the same path and both hashes is open, repeated reports return the same row instead of creating duplicates. `404` for an unknown network.
+
 ## Records
 
 Form records owned by the caller. The `phone` field is encrypted at rest with Fernet and returned decrypted. A record that belongs to another user returns `404`. All routes require a valid token.
@@ -560,4 +644,4 @@ These rules decide which screen the client shows.
 
 ## Not in this contract
 
-The following are not yet defined and should be added here before anyone builds them: the node-to-backend authentication header (`NODE_KEY`), member removal, the file listing for the web app, and the sync log.
+The following are not yet defined and should be added here before anyone builds them: the file listing for the web app and the sync log.
